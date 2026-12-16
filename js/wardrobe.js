@@ -70,8 +70,8 @@ export const ACCS = [
   { id: 'corona', name: 'Corona de papel', need: 500, make: crown },
 ];
 
-// Put an accessory on a freshly built cat (null: none).
+// Put an accessory on a freshly built cat (null: none). Returns its group (the album draws a locked one as a shadow).
 export function wear(cat, id) {
-  const a = ACCS.find(x => x.id === id); if (!a) return;
-  const { at, g } = a.make(cat); (at === 'chest' ? cat.chest : cat.head).add(g);
+  const a = ACCS.find(x => x.id === id); if (!a) return null;
+  const { at, g } = a.make(cat); (at === 'chest' ? cat.chest : cat.head).add(g); return g;
 }

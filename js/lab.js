@@ -37,6 +37,9 @@ export function mount(G) {
     } else if (tab === 'portada') {
       const list = Object.entries(POSES);
       body.innerHTML = `
+        <section><h4>Premios</h4>${chips([['0', 'Lo que llevo'], ['1', 'Todo ganado']], k => !!+k === !!G.labSet.all, 'all')}
+          <div class="lab-row" style="margin-top:6px"><button type="button" class="go" data-act="home">Ir a Inicio</button></div>
+          <p class="lab-info">Con «Todo ganado» tienes todas las piezas, poses, colores y accesorios para ver el Álbum y Tu gato. No toca tu progreso: al salir de pruebas vuelve a lo que llevas.</p></section>
         <section><h4>Ver la portada</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'cover')}
           <p class="lab-info">Como al abrir el juego. Afuera de pruebas sale una al azar de las ganadas.</p></section>
         <section><h4>Pose de espera ya</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'wait')}
@@ -80,6 +83,8 @@ export function mount(G) {
     if (d.cover) { G.cover(d.cover); return; }
     if (d.wait) { G.waitNow(d.wait); return; }
     if (d.try) { G.labSet = { ...G.labSet, piece: d.try }; G.restart(); tab = 'partida'; save(); draw(); return; }
+    if (d.all !== undefined) { G.labSet = { ...G.labSet, all: !!+d.all }; draw(); return; }
+    if (d.act === 'home') { G.home(); return; }
     if (d.act === 'start') { G.lab = { ...G.labSet }; G.restart(); return; }
     if (d.act === 'off') { G.off(); return; }
     if (d.act === 'bot') { startRun(); return; }

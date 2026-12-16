@@ -29,7 +29,7 @@ export const POSES = {
   siesta: { name: 'La siesta', unlock: 0, piece: 'almohada', zz: true,
     pose: t => ({ ...REST, ...seat, tailWag: .05, headPitch: .5 + Math.sin(t * 1.3) * .08, headTilt: .35, eyeOpen: .04, earBack: .2, squash: 1 + Math.sin(t * 1.6) * .02 }) },
   // Rises on tiptoe, arms up, eyes shut; holds it; lets go.
-  estira: { name: 'Estirándose', unlock: 100, piece: 'caja',
+  estira: { name: 'Estirándose', unlock: 450, piece: 'caja',
     pose: t => {
       const c = t % 3.4, u = c < 1.1 ? smooth(c / 1.1) : c < 2.2 ? 1 : 1 - smooth((c - 2.2) / 1);
       const r = idle(t), s = { ext: .9, stretch: 1.15, arms: -2.7, elbow: .1, splay: .55, headPitch: -.35, eyeOpen: .15, tailA: 1.3, tailBend: .05, earBack: .4 }, o = { ...r };
@@ -37,7 +37,7 @@ export const POSES = {
       return o;
     } },
   // Sitting, the head follows a butterfly that circles on the far side (so the cat never looks at the camera).
-  mariposa: { name: 'La mariposa', unlock: 150, piece: 'caja',
+  mariposa: { name: 'La mariposa', unlock: 1200, piece: 'caja',
     start(ctx) { ctx.bf = butterfly(); ctx.add(ctx.bf); ctx.bfT = 0; },
     tick(t, ctx, dt) {
       const bf = ctx.bf; if (!bf) return;
@@ -59,7 +59,7 @@ export const POSES = {
   // Standing with its back to the camera, it sways side to side looking over its shoulder at its tail (a profile,
   // never the face: the look stays 65 degrees or more from the camera), and now and then swats at it.
   // The body turns through ctx.turn (on top of the cat's yaw), which the game eases in and out.
-  cola: { name: 'Su cola', unlock: 250, piece: 'caja',
+  cola: { name: 'Su cola', unlock: 2000, piece: 'caja',
     pose(t, ctx) {
       const away = Math.atan2(-ctx.camH.x, -ctx.camH.z);
       ctx.turn = ctx.leaving ? 0 : wrap(away + .5 + Math.sin(t * 2.2) * .55 - ctx.yaw);

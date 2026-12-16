@@ -17,6 +17,7 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
+<div class="loader" id="loader" role="progressbar" aria-label="Cargando"><b><i></i></b></div>
 <div id="game">
   <div class="vig"></div>
   <header class="hud" id="hud">
@@ -38,12 +39,8 @@
         <p id="overStat" class="stat"></p>
         <div id="overWon" class="won" hidden><small>Ganaste</small><div class="wl"></div></div>
         <div class="btns">
-        <button id="home" class="home" type="button" aria-label="Inicio">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.4 9.6V19h11.2V9.6"/><path d="M10.2 19v-4.6h3.6V19"/></svg>
-          Inicio
-        </button>
+        <button id="home" class="home" type="button">Inicio</button>
         <button id="again" class="again" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.2 12.6a7.2 7.2 0 1 1-2.1-5.4"/><path d="M19.4 4.2v4.6h-4.6"/></svg>
           Jugar otra vez
         </button>
         </div>

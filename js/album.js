@@ -1,65 +1,338 @@
-// Two sheets from the cover (Mau, 15 dic 2026: «una cosa es el álbum… y otra cambiarle el traje y color»):
-// the album (pieces won with a Centro, poses won with the record) and «Tu gato» (coats won with the record and
-// accessories won with the centres gathered, to wear). A sheet from the bottom with the game's look; the cat stays
-// in view above it and changes as you pick.
-import { LIVE_NAMES } from './vivas.js';
+// Two full screens from the cover (Mau, 15 dic 2026: «una página completa»; «una cosa es el álbum… y otra
+// cambiarle el traje»; «que sea un catálogo, que permita ver, rotar y todo… lo mismo para el gato»).
+// Second pass after the impeccable critique (15 dic 2026, Mau: «todo, P0 a P3», «el gato salta», «estampas»):
+// - Álbum: a sticker album. Won: in colour, a little crooked, like a pasted sticker. Seen but not won: faded.
+//   Not seen yet: an empty dashed slot with the ink drawing of its shape and its number; the next one says so.
+//   Every card opens the detail: the piece on a little floor and your cat, dressed as you have it, jumps onto it
+//   and the piece does its thing (the puf sinks, the jelly bounces, the ice slides…). Tap to jump again, drag to
+//   turn, swipe the label or Anterior / Siguiente to go on. Poses play live.
+// - Tu gato: the cat big on top, always in view; what it wears now on a sticker. Tabs Color / Accesorio under it
+//   and the grid below scrolls on its own. A won one is worn at once (hop); a locked one is tried on
+//   («Probando», «Así te verías», how far you are) until you tap it again, pick another, switch tab or leave.
+// The 3D uses an orthographic camera like the game: the cel rim light floods whole faces with a perspective one
+// (that was the salmon box).
+import * as THREE from 'three';
+import { look } from './look.js';
+import { Cat, REST } from './cat.js';
+import { PROPS, seeded } from './props.js';
+import { LIVE, LIVE_NAMES } from './vivas.js';
 import { POSES } from './cover.js';
-import { COLORS, ACCS } from './wardrobe.js';
+import { COLORS, ACCS, wear } from './wardrobe.js';
+import { thumb, clearQueue } from './thumbs.js';
 
 const fmt = n => n.toLocaleString('es-MX');
-let el = null, tab = 'piezas', mode = 'album', G = null;
+const ABOUT = {
+  caja: 'La de siempre: firme y ancha.', maleta: 'Con ruedas y cierre; cae plano.', libros: 'Una pila de libros de lomo dorado.',
+  cobijas: 'Dobladas a rayas; se hunde un poco al caer.', lavadora: 'Alta y cuadrada, con patas y cajón.', puff: 'Suave: se hunde al caer y rebota.',
+  estufa: 'Con comal encima. No quema, palabra.', canasta: 'Canasta de ropa con toallas encima.', microondas: 'Chico, con puerta de vidrio.',
+  bolsa: 'La del mandado, a cuadros y bien cerrada.', tele: 'Tele de bulto con antena atrás.', frigobar: 'Con la lista del mandado pegada.',
+  torre: 'Dos cajas, una encima de otra.', olla: 'Olla de barro redonda: cuidado con la orilla.', tapete: 'Enrollado: arriba es curvo.',
+  sillas: 'Sillas de plástico apiladas.', banco: 'Banco alto de asiento chico: la difícil.',
+  almohada: 'Si caes cerca del centro, te acomoda.', gelatina: 'Te rebota sola a la siguiente.', fragil: 'La cinta se despega: no te quedes mucho.',
+  libro: 'Se cierra y te avienta.', hielo: 'Resbalas un poco hacia adelante.', charola: 'Gira contigo: saltas hacia donde miras.',
+  silla: 'Gira contigo: saltas hacia donde miras.', globo: 'Sube con globos… hasta que revientan.',
+  // poses
+  'p:caja': 'Sentado en su caja, esperando.', 'p:siesta': 'Cabecea en el cojín.', 'p:estira': 'Se estira de puntitas.',
+  'p:mariposa': 'Sigue a una mariposa con la mirada.', 'p:cola': 'Se asoma a ver su cola.',
+};
+const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.' };
+const ACC_ABOUT = { gorrito: 'Tejido, con pompón.', lentes: 'Redondos, de armazón de tinta.', mono: 'Rosa, junto a la oreja.', mochila: 'En la espalda, para el mandado.', corona: 'De papel dorado.' };
+// What the piece does when the cat lands on it, in the detail.
+const REACT = { puff: ['sink', .22], cobijas: ['sink', .13], almohada: ['sink', .3], gelatina: ['bounce'], hielo: ['slide'], charola: ['spin'], silla: ['spin'], globo: ['rise'], libro: ['toss'] };
 
-// ctx: { best, centres, intro, nameOf, won (Set of pieces), seen (Set), coat, acc, setCoat(id), setAcc(id), onClose() }
+let el = null, mode = 'album', tab = 'piezas', gtab = 'color', G = null, viewer = null, detail = null, trying = null;
+
+// ctx: { best, centres, centresShown, intro, nameOf, won (Set), seen (Set), coat, acc, setCoat(id), setAcc(id),
+//        viewed (Set of 'piece:x' 'pose:x' 'coat:x' 'acc:x'), markViewed(id), onClose() }
 export function openAlbum(ctx, m = 'album') {
-  G = ctx; mode = m;
-  if (!el) {
-    el = document.createElement('div'); el.className = 'album'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Álbum');
-    el.innerHTML = `<div class="asheet"><header><h2></h2><button type="button" class="ax" aria-label="Cerrar">×</button></header>
-      <nav><button type="button" data-tab="piezas">Piezas</button><button type="button" data-tab="poses">Poses</button></nav>
-      <div class="abody"></div></div>`;
-    document.getElementById('game').append(el);
-    el.addEventListener('pointerdown', e => e.stopPropagation());
-    el.addEventListener('click', e => {
-      e.stopPropagation();
-      const b = e.target.closest('button'); if (!b) { if (e.target === el) close(); return; }
-      if (b.classList.contains('ax')) return close();
-      if (b.dataset.tab) { tab = b.dataset.tab; draw(); return; }
-      if (b.dataset.coat && !b.disabled) { G.coat = b.dataset.coat; G.setCoat(G.coat); draw(); }
-      if (b.dataset.acc !== undefined && !b.disabled) { G.acc = b.dataset.acc || null; G.setAcc(G.acc); draw(); }
-    });
-    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') close(); });
-  }
-  el.hidden = false; draw();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el.querySelector('.asheet').animate([{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-  el.querySelector('.ax').focus({ preventScroll: true });
+  G = ctx; mode = m; detail = null; trying = null;
+  if (!el) build();
+  el.hidden = false; el.classList.toggle('gato', mode === 'gato'); draw();
+  enter(el);
+  el.querySelector('.back').focus({ preventScroll: true });
 }
-export const albumOpen = () => !!el && !el.hidden;
-function close() { el.hidden = true; G.onClose?.(); }
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const enter = node => { if (!calm()) node.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23, 1, .32, 1)' }); };
+
+function build() {
+  el = document.createElement('div'); el.className = 'screen'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<header><button type="button" class="back">Volver</button><h2></h2><span></span></header><div class="sbody"></div>`;
+  document.getElementById('game').append(el);
+  el.addEventListener('pointerdown', e => e.stopPropagation());
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('back')) return back();
+    if (b.dataset.tab) { tab = b.dataset.tab; draw(); return; }
+    if (b.dataset.gtab) { if (gtab !== b.dataset.gtab) { gtab = b.dataset.gtab; trying = null; draw(); } return; }
+    if (b.dataset.item !== undefined) { detail = +b.dataset.item; draw(); enter(el.querySelector('.sbody')); return; }
+    if (b.dataset.step) return step(+b.dataset.step);
+    if (b.dataset.coat) return pick('coat', b.dataset.coat);
+    if (b.dataset.acc !== undefined) return pick('acc', b.dataset.acc || null);
+  });
+  el.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') back();
+    if (detail !== null && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) step(e.key === 'ArrowRight' ? 1 : -1);
+  });
+}
+function step(d) {
+  const n = list().length; detail = (detail + d + n) % n; draw();
+  if (!calm()) el.querySelector('.sinfo')?.animate([{ opacity: 0, transform: `translateX(${d * 24}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+}
+function back() {
+  if (detail !== null) { detail = null; draw(); return; }
+  el.hidden = true; clearQueue(); viewer?.stop(); trying = null; G.onClose?.();
+}
+
+// An <img> that fills in when its picture is ready (at once if it was made before); hidden until then.
+function pic(spec, ink) {
+  const id = 'p' + Math.random().toString(36).slice(2);
+  let now = true, src = '';
+  thumb(spec, ink, url => { if (now) src = url; else { const img = document.getElementById(id); if (img) img.src = url; } });
+  now = false;
+  return `<span class="pic"><img id="${id}" alt=""${src ? ` src="${src}"` : ''}></span>`;
+}
+const list = () => tab === 'piezas' ? G.intro : Object.keys(POSES);
+const bar = (have, need) => `<div class="sbar" role="progressbar" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${Math.min(have, need)}"><i style="width:${Math.min(100, have / need * 100)}%"></i></div>`;
+const tilt = i => `style="--tilt:${((i * 37) % 5 - 2) * .7}deg"`;
+const isNew = id => !G.viewed.has(id);
 
 function draw() {
   const title = mode === 'gato' ? 'Tu gato' : 'Álbum';
   el.querySelector('h2').textContent = title; el.setAttribute('aria-label', title);
-  el.querySelector('nav').hidden = mode === 'gato';
-  if (mode === 'gato') tab = 'gato'; else if (tab === 'gato') tab = 'piezas';
-  for (const b of el.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === tab);
-  const body = el.querySelector('.abody');
+  el.querySelector('.back').textContent = detail !== null ? (tab === 'piezas' ? 'Piezas' : 'Poses') : 'Volver';
+  const body = el.querySelector('.sbody');
+  clearQueue(); viewer?.stop();
+  body.classList.toggle('fill', mode === 'gato' || detail !== null);
+  if (mode === 'gato') return drawCat(body);
+  if (detail !== null) return drawDetail(body);
+  const nWon = G.intro.filter(k => G.won.has(k)).length, nPoses = Object.values(POSES).filter(p => G.best >= p.unlock).length;
+  let html = `<nav class="stabs"><button type="button" data-tab="piezas" class="${tab === 'piezas' ? 'on' : ''}">Piezas <small>${nWon}/${G.intro.length}</small></button><button type="button" data-tab="poses" class="${tab === 'poses' ? 'on' : ''}">Poses <small>${nPoses}/${Object.keys(POSES).length}</small></button></nav>`;
   if (tab === 'piezas') {
-    const n = G.intro.filter(k => G.won.has(k)).length;
-    body.innerHTML = `<p class="alead">${n} de ${G.intro.length}. Cae en el centro de una pieza para ganarla (hasta dos por partida).</p>
-      <div class="acells">${G.intro.map(k => {
-        const won = G.won.has(k), seen = G.seen.has(k), live = !!LIVE_NAMES[k];
-        return `<div class="acell ${won ? 'won' : seen ? 'seen' : 'lock'}${live ? ' live' : ''}"><b>${won || seen ? G.nameOf(k) : '?'}</b><small>${won ? (live ? 'Con vida' : '') : seen ? 'Cae en su centro' : 'Aún no sale'}</small></div>`;
-      }).join('')}</div>`;
-  } else if (tab === 'poses') {
-    body.innerHTML = `<p class="alead">Salen en la portada y cuando dejas al gato quieto un rato.</p>
-      <div class="arows">${Object.values(POSES).map(p => { const ok = G.best >= p.unlock;
-        return `<div class="arow ${ok ? 'won' : 'lock'}"><b>${p.name}</b><small>${ok ? 'Ganada' : `Récord ${fmt(p.unlock)}`}</small></div>`; }).join('')}</div>`;
+    const next = G.intro.findIndex(k => !G.won.has(k) && !G.seen.has(k));
+    html += `<p class="slead">Cae en el centro de una pieza para pegarla en tu álbum.</p><div class="sgrid">${G.intro.map((k, i) => {
+      const won = G.won.has(k), seen = won || G.seen.has(k);
+      if (won) return `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b>${isNew('piece:' + k) ? '<i class="tag gold">Nueva</i>' : ''}</button>`;
+      if (seen) return `<button type="button" class="scard seen" data-item="${i}" aria-label="${G.nameOf(k)}, sin ganar">${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b></button>`;
+      return `<button type="button" class="scard slot${i === next ? ' next' : ''}" data-item="${i}" aria-label="Pieza ${i + 1}, por descubrir">${pic({ type: 'piece', kind: k }, true)}<b>${i === next ? 'Sale pronto' : 'Por ver'}</b><i class="num">${i + 1}</i>${i === next ? '<i class="tag gold">La siguiente</i>' : ''}</button>`;
+    }).join('')}</div>`;
   } else {
-    body.innerHTML = `<h3>Color</h3><div class="aswatches">${COLORS.map(c => { const ok = G.best >= c.need;
-        return `<button type="button" data-coat="${c.id}" class="${G.coat === c.id ? 'on' : ''}" ${ok ? '' : 'disabled'}><i style="background:${c.sw}"></i><b>${c.name}</b><small>${ok ? '' : `Récord ${fmt(c.need)}`}</small></button>`; }).join('')}</div>
-      <h3>Accesorio <small>llevas ${fmt(G.centres)} centros</small></h3><div class="aswatches">
-        <button type="button" data-acc="" class="${!G.acc ? 'on' : ''}"><i class="none"></i><b>Ninguno</b><small></small></button>
-        ${ACCS.map(a => { const ok = G.centres >= a.need;
-          return `<button type="button" data-acc="${a.id}" class="${G.acc === a.id ? 'on' : ''}" ${ok ? '' : 'disabled'}><i class="acc-${a.id}"></i><b>${a.name}</b><small>${ok ? '' : `${fmt(a.need)} centros`}</small></button>`; }).join('')}</div>`;
+    html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato.</p><div class="sgrid two">${Object.entries(POSES).map(([id, p], i) => {
+      const ok = G.best >= p.unlock;
+      return ok ? `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${isNew('pose:' + id) ? '<i class="tag gold">Nueva</i>' : ''}</button>`
+        : `<button type="button" class="scard slot" data-item="${i}">${pic({ type: 'pose', id, coat: 'lila', acc: null }, true)}<b>${p.name}</b><i class="tag">récord ${fmt(p.unlock)}</i></button>`;
+    }).join('')}</div>`;
   }
+  body.innerHTML = html;
+}
+
+/* Detail: the piece (with your cat jumping on it) or the pose, big, with its label stuck on. */
+function drawDetail(body) {
+  const items = list(), n = items.length, key = items[detail];
+  let name, about, status, locked, stamp = '', id;
+  if (tab === 'piezas') {
+    const won = G.won.has(key), seen = won || G.seen.has(key); locked = !won; id = 'piece:' + key;
+    name = seen ? G.nameOf(key) : 'Por descubrir';
+    about = seen ? ABOUT[key] + (LIVE_NAMES[key] ? ' Es una pieza con vida.' : '') : `Sale a partir de la pieza ${fmt(detail * 5 + 1)} de una partida.`;
+    status = won ? '' : seen ? '<p class="sstat">Cae en su centro para ganarla.</p>' : '';
+  } else {
+    const p = POSES[key], ok = G.best >= p.unlock; locked = !ok; id = 'pose:' + key;
+    name = p.name; about = ABOUT['p:' + key];
+    status = ok ? '' : `<p class="sstat">Se gana con récord ${fmt(p.unlock)}. Llevas ${fmt(G.best)}.</p>${bar(G.best, p.unlock)}`;
+  }
+  if (!locked) { const fresh = isNew(id); stamp = `<span class="stamp${fresh ? ' fresh' : ''}">${fresh ? '¡Nueva!' : 'Ya es tuya'}</span>`; G.markViewed(id); }
+  const hint = tab === 'piezas' ? 'Toca para que salte otra vez · arrastra para girar' : 'Arrastra para girar';
+  body.innerHTML = `<div class="stage" id="sstage">${stamp}
+      <div class="sinfo"><h3>${name}</h3><p>${about}</p>${status}<small class="shint">${hint}</small></div></div>
+    <nav class="snext"><button type="button" data-step="-1">Anterior</button><span>${detail + 1} de ${n}</span><button type="button" data-step="1">Siguiente</button></nav>`;
+  const st = body.querySelector('#sstage');
+  view(st).show(tab === 'piezas' ? pieceScene(key, locked) : poseScene(key), locked && tab === 'poses');
+  const s = st.querySelector('.stamp.fresh');
+  if (s && !calm()) s.animate([{ transform: 'rotate(8deg) scale(1.9)', opacity: 0 }, { transform: 'rotate(8deg) scale(.92)', opacity: 1, offset: .55 }, { transform: 'rotate(8deg) scale(1)' }], { duration: 420, delay: 650, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
+  swipe(st.querySelector('.sinfo'));
+}
+// Swipe the label sideways to go to the next or the previous one.
+function swipe(node) {
+  let x0 = null;
+  node.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  node.addEventListener('pointerup', e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1); });
+  node.addEventListener('pointercancel', () => { x0 = null; });
+}
+
+/* Tu gato: the cat big, then Color / Accesorio as a grid that scrolls under it. */
+function drawCat(body) {
+  const coat = trying?.coat ?? G.coat, acc = trying && 'acc' in trying ? trying.acc : G.acc;
+  const cw = COLORS.find(x => x.id === G.coat), aw = ACCS.find(x => x.id === G.acc);
+  let info;
+  if (trying) {
+    const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = 'acc' in trying && ACCS.find(x => x.id === trying.acc);
+    info = c ? `<h3>${c.name}</h3><p>Así te verías. ${COLOR_ABOUT[c.id]}</p><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
+      : `<h3>${a.name}</h3><p>Así te verías. ${ACC_ABOUT[a.id]}</p><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
+  } else if (gtab === 'color') info = `<h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>`;
+  else info = aw ? `<h3>${aw.name}</h3><p>${ACC_ABOUT[aw.id]}</p>` : `<h3>Sin accesorio</h3><p>La bufanda se queda siempre.</p>`;
+  const wearing = `<span>Puesto: ${cw.name}${aw ? ` + ${aw.name.toLowerCase()}` : ''}</span>${trying ? '<span class="try">Probando</span>' : ''}`;
+  const cells = gtab === 'color'
+    ? COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
+        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="tag dash">Probando</i>' : ok ? (nw ? '<i class="tag gold">Nuevo</i>' : '') : `<i class="tag">${fmt(c.need)}</i>`}</button>`; }).join('')
+    : [{ id: '', name: 'Ninguno', need: 0 }, ...ACCS].map(a => { const ok = G.centres >= a.need, on = (G.acc || '') === a.id, tr = trying && 'acc' in trying && trying.acc === a.id, nw = ok && a.id && isNew('acc:' + a.id);
+        return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id || null, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="tag dash">Probando</i>' : ok ? (nw ? '<i class="tag gold">Nuevo</i>' : '') : `<i class="tag">${fmt(a.need)}</i>`}</button>`; }).join('');
+  for (const c of COLORS) if (gtab === 'color' && G.best >= c.need) G.markViewed('coat:' + c.id);
+  for (const a of ACCS) if (gtab === 'acc' && G.centres >= a.need) G.markViewed('acc:' + a.id);
+  body.innerHTML = `<div class="stage" id="sstage"><div class="outfit">${wearing}</div><div class="sinfo">${info}</div></div>
+    <nav class="stabs"><button type="button" data-gtab="color" class="${gtab === 'color' ? 'on' : ''}">Color</button><button type="button" data-gtab="acc" class="${gtab === 'acc' ? 'on' : ''}">Accesorio</button></nav>
+    <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
+    <div class="sgrid four">${cells}</div></div>`;
+  view(body.querySelector('#sstage')).show(catScene(coat, acc), false);
+}
+function pick(kind, id) {
+  const it = kind === 'coat' ? COLORS.find(x => x.id === id) : id ? ACCS.find(x => x.id === id) : { need: 0 };
+  const ok = kind === 'coat' ? G.best >= it.need : G.centres >= it.need;
+  const same = trying && (kind === 'coat' ? trying.coat === id : 'acc' in trying && trying.acc === id);
+  if (ok) { trying = null; if (kind === 'coat') { G.coat = id; G.setCoat(id); } else { G.acc = id; G.setAcc(id); } }
+  else trying = same ? null : kind === 'coat' ? { coat: id } : { acc: id }; // tap it again: take it off
+  const sc = el.querySelector('.sscroll'), y = sc?.scrollTop || 0; draw(); const sc2 = el.querySelector('.sscroll'); if (sc2) sc2.scrollTop = y;
+  viewer?.hop(ok || !same ? 1 : .5);
+}
+
+/* ---------- Scenes for the viewer ---------- */
+const stubEnv = new Proxy({}, { get: () => () => {} });
+function dressed(coat, acc) { const was = look.fur; look.fur = coat; const c = new Cat(); look.fur = was; wear(c, acc); return c; }
+const silM = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 });
+const smooth = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+// The jump, as in the game (AIR_STAND in js/game.js), a little shorter.
+const AIR = [
+  [0, { ext: .9, pitch: -.05, arch: -.1, stretch: 1.12, hA: .35, hK: .1, arms: -2.5, elbow: .15, splay: .4, tailA: -.4, tailBend: .04 }],
+  [.3, { ext: 0, pitch: .05, arch: .15, stretch: 1.02, hA: -1.15, hK: 1.9, arms: -2.1, elbow: 1.4, splay: .25, tailA: -.2, tailBend: .05 }],
+  [.6, { ext: 0, pitch: .1, arch: .1, stretch: 1, hA: -1.2, hK: 2.0, arms: -1.2, elbow: .3, splay: 1.25, tailA: .2, tailBend: .08 }],
+  [1, { ext: 0, pitch: .15, arch: .05, stretch: 1, hA: -.15, hK: .3, arms: -.4, elbow: .4, splay: .6, tailA: .7, tailBend: .12 }],
+];
+function airPose(k) {
+  let i = 0; while (i < AIR.length - 2 && k > AIR[i + 1][0]) i++;
+  const [k0, a] = AIR[i], [k1, b] = AIR[i + 1], e = smooth((k - k0) / (k1 - k0)), o = { ...REST, gH: 0 };
+  for (const key in a) o[key] = a[key] + (b[key] - a[key]) * e;
+  return o;
+}
+// The piece on its floor; your cat waits beside it, jumps on, and the piece does its thing. Tap: again.
+function pieceScene(kind, locked) {
+  const g = new THREE.Group(), inner = new THREE.Group(), p = LIVE[kind] ? LIVE[kind](stubEnv) : PROPS[kind](seeded(7)); g.add(inner); inner.add(p.g);
+  if (locked) p.g.traverse(m => { if (m.isMesh) m.material = silM; });
+  const box = new THREE.Box3().setFromObject(p.g), size = box.getSize(new THREE.Vector3());
+  const top = box.max.y - (kind === 'almohada' ? .12 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .5;
+  const cat = dressed(G.coat, G.acc); inner.add(cat.root);
+  inner.position.x = -(sx - foot) / 2; // turn around the middle of the piece and the cat
+  const [react, soft] = REACT[kind] || [];
+  const s = { ph: 'wait', u: 0, x: sx, y: 0 };
+  const go = ph => { s.ph = ph; s.u = 0; };
+  const tick = (t, dt) => {
+    s.u += dt; const u = s.u; let T = { ...REST, headYaw: Math.sin(t * .6) * .2, tailWag: .12 }, lift = 0, sq = 1;
+    p.g.scale.y = 1; p.g.position.y = 0;
+    if (s.ph === 'wait') { // on the floor, looking at it; crouches before the jump
+      s.x = sx; s.y = 0; cat.root.rotation.y = -Math.PI / 2;
+      const k = smooth((u - .35) / .35); Object.assign(T, { crouch: .55 * k, arms: 1.3 * k, elbow: .3 + .3 * k, pitch: .22 * k, earBack: .6 * k, headPitch: -.12 * k });
+      if (u > .75) go('jump');
+    } else if (s.ph === 'jump' || s.ph === 'off') { // an arc to the top, or back down to the floor
+      const D = .6, k = Math.min(1, u / D), up = s.ph === 'jump';
+      s.x = up ? sx * (1 - k) : sx * k; s.y = (up ? top * k : top * (1 - k)) + Math.sin(Math.PI * k) * .55;
+      cat.root.rotation.y = up ? -Math.PI / 2 : Math.PI / 2; T = airPose(k);
+      if (k >= 1) go(up ? 'land' : 'wait');
+    } else { // landed: settle, then stand and look around; the piece reacts
+      s.x = 0; s.y = top; cat.root.rotation.y = -Math.PI / 2;
+      const r = s.ph === 'land' ? u : u + .4, f = Math.exp(-r * 6);
+      Object.assign(T, { squash: 1 - .2 * f, crouch: .55 * f, arch: .3 * f, arms: -1.2 * f, elbow: .25 + .65 * f, pitch: .3 * f });
+      if (s.ph === 'land' && u > .4) go('idle');
+      if (react === 'sink') { sq = 1 - soft * Math.exp(-r * 3.5) * Math.cos(r * 9); }
+      else if (react === 'bounce') { const b = Math.abs(Math.sin(r * Math.PI / .55)) * .5 * Math.exp(-r * 1.6); lift = r < 2.2 ? b : 0; sq = 1 - .12 * Math.exp(-r * 4) * Math.abs(Math.cos(r * Math.PI / .55)); if (lift > .02) Object.assign(T, airPose(.85)); }
+      else if (react === 'slide') { s.x = -Math.min(.35, smooth(r / .8) * .35); }
+      else if (react === 'spin') { const a = 2.4 * (1 - Math.exp(-r * 1.2)); p.g.rotation.y = a; cat.root.rotation.y = -Math.PI / 2 + a; }
+      else if (react === 'rise') { p.g.position.y = .35 * smooth(r / 1.6); lift = p.g.position.y; }
+      else if (react === 'toss' && r > 1.4) { p.g.rotation.y = 0; go('off'); }
+      p.g.scale.y = sq; s.y = top * sq + lift;
+    }
+    cat.root.position.set(s.x, s.y, 0); cat.update(dt, T);
+  };
+  tick(0, 1 / 60);
+  return { obj: g, sway: .3, frame: { h: top + 1.2, w: (sx + foot) / 2 + .35 },
+    tick, tap: () => { if (s.ph === 'idle') { p.g.rotation.y = 0; go('off'); } } };
+}
+function poseScene(id) {
+  const P = POSES[id], g = new THREE.Group(), pc = LIVE[P.piece] ? LIVE[P.piece](stubEnv) : PROPS[P.piece](seeded(7)); g.add(pc.g);
+  const top = new THREE.Box3().setFromObject(pc.g).max.y - (P.piece === 'almohada' ? .12 : 0);
+  const cat = dressed(G.coat, G.acc); cat.root.position.y = top; g.add(cat.root);
+  const ctx = { cat, yaw: 0, camH: new THREE.Vector3(0, 0, 1), add: m => g.add(m), remove: m => g.remove(m) };
+  P.start?.(ctx);
+  const pb = new THREE.Box3().setFromObject(pc.g), sz = pb.getSize(new THREE.Vector3()), fr = { h: top + 1.5, w: Math.max(sz.x, sz.z) * .6 + .25 };
+  return { obj: g, sway: .8, frame: fr, tick: (t, dt, yaw) => {
+    ctx.yaw = 0; ctx.camH.set(-Math.sin(yaw), 0, Math.cos(yaw)); // where the camera is, seen from the turned group
+    P.tick?.(t, ctx, dt); cat.update(dt, P.pose(t, ctx)); cat.root.rotation.y = ctx.turn || 0;
+  } };
+}
+function catScene(coat, acc) {
+  const cat = dressed(coat, acc);
+  return { obj: cat.root, sway: .8, cat, frame: { h: 1.68, w: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
+}
+
+/* ---------- The viewer: one renderer, the game's orthographic view; drag turns it (with a little momentum);
+   when left alone it sways back to three-quarters (the cat never faces you for long). ---------- */
+function view(box) {
+  if (!viewer) viewer = makeViewer();
+  viewer.mount(box); return viewer;
+}
+function makeViewer() {
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xb9aef5, 0x8f82cf, 1.2));
+  const sun = new THREE.DirectionalLight(0xfff7ec, 2.7); sun.position.set(3, 8, 6); scene.add(sun);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100), pivot = new THREE.Group(); scene.add(pivot);
+  // A little round floor, like a sticker under the thing.
+  const floor = new THREE.Group(); scene.add(floor);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 56), new THREE.MeshBasicMaterial({ color: 0x8cc6c6 })); disc.rotation.x = -Math.PI / 2; disc.position.y = -.004;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.035, 56), new THREE.MeshBasicMaterial({ color: 0x2a2150 })); ring.rotation.x = -Math.PI / 2; ring.position.y = -.002;
+  floor.add(disc, ring);
+  const silAll = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 });
+  const o = { box: null, cur: null, locked: false, raf: 0, t: 0, yaw: 0, vel: 0, drag: null, idle: 9, hopT: 9, hopK: 1, fh: 1, fw: 1 };
+  const cv = r.domElement; cv.style.touchAction = 'none';
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); o.drag = { x: e.clientX, x0: e.clientX, y0: e.clientY, t: performance.now() }; o.vel = 0; cv.classList.add('grabbing'); });
+  cv.addEventListener('pointermove', e => { if (!o.drag) return; const dx = e.clientX - o.drag.x; o.drag.x = e.clientX; o.yaw += dx * .012; o.vel = dx * .012 * 60; o.idle = 0; });
+  const up = e => {
+    const d = o.drag; o.drag = null; cv.classList.remove('grabbing'); if (!d || e.type !== 'pointerup') return;
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8 && performance.now() - d.t < 350) { o.vel = 0; o.cur?.tap?.(); }
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  function frame() {
+    const w = o.box.clientWidth, h = o.box.clientHeight, pr = r.getPixelRatio();
+    if (w && (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr))) r.setSize(w, h, false);
+    // Fit its height and width; the ground sits a third up the stage, over the label stuck at the bottom.
+    const a = w / Math.max(1, h), hh = Math.max(o.fh * .95 / 1.32 + .06, o.fw * 1.08 / a);
+    Object.assign(cam, { left: -hh * a, right: hh * a, top: hh, bottom: -hh });
+    const at = new THREE.Vector3(0, hh * .36, 0);
+    cam.position.copy(at).add(new THREE.Vector3(0, .42, 1).normalize().multiplyScalar(20)); cam.lookAt(at); cam.updateProjectionMatrix();
+  }
+  let last = 0;
+  function loop(now) {
+    const dt = Math.max(0, Math.min(.05, (now - (last || now)) / 1000)); last = now; o.t += dt; o.idle += dt; o.hopT += dt;
+    const s = o.cur;
+    if (!o.drag) {
+      o.yaw += o.vel * dt; o.vel *= Math.exp(-dt * 4);
+      if (o.idle > 2.5) o.yaw += (s.sway + Math.sin(o.t * .5) * .3 - o.yaw) * (1 - Math.exp(-dt * 1.5));
+    }
+    pivot.rotation.y = o.yaw;
+    s.tick?.(o.t, dt, o.yaw);
+    if (s.cat) s.cat.root.position.y = o.hopT < .45 ? Math.sin(o.hopT / .45 * Math.PI) * .18 * o.hopK : 0;
+    frame();
+    scene.overrideMaterial = o.locked ? silAll : null;
+    r.render(scene, cam); o.raf = requestAnimationFrame(loop);
+  }
+  return {
+    mount(box) { o.box = box; box.prepend(cv); },
+    show(sc, locked) {
+      if (o.cur) pivot.remove(o.cur.obj);
+      o.cur = sc; o.locked = locked; pivot.add(sc.obj);
+      o.yaw = sc.sway; o.vel = 0; o.idle = 9; o.t = 0;
+      o.fh = sc.frame.h; o.fw = sc.frame.w;
+      floor.scale.setScalar(o.fw * .92);
+      cancelAnimationFrame(o.raf); last = 0; o.raf = requestAnimationFrame(loop);
+    },
+    hop(k = 1) { o.hopT = 0; o.hopK = k; },
+    stop() { cancelAnimationFrame(o.raf); },
+  };
 }

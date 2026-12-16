@@ -92,9 +92,18 @@ const env = {
 };
 const make = k => { const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; return p; };
 // One piece at a time (Mau, 15 dic 2026): the game starts with the box alone and every INTRO_EVERY pieces a new
-// kind joins, in INTRO order (the 17 plain ones, then the living ones), with a quick «Nuevo» note when it appears.
+// kind joins, in INTRO order (plain and living ones in between), with a quick «Nuevo» note when it appears.
 // The new one is always the very next piece; after that it mixes with the others.
-const INTRO = [...HOME_TIERS.flatMap(t => t.add), ...LIVE_TIERS.flatMap(t => t.add)], INTRO_EVERY = 5;
+// Living pieces go in between (Mau, 15 dic 2026: «intercálalas, una con vida cada 2 normales»): caja, then two
+// plain, one living, two plain, one living… so the floor cushion joins at piece 16.
+const INTRO = (() => {
+  const plain = HOME_TIERS.flatMap(t => t.add), living = LIVE_TIERS.flatMap(t => t.add), out = [plain[0]];
+  for (let i = 1, j = 0; i < plain.length || j < living.length;) {
+    for (let k = 0; k < 2 && i < plain.length; k++) out.push(plain[i++]);
+    if (j < living.length) out.push(living[j++]);
+  }
+  return out;
+})(), INTRO_EVERY = 5;
 const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
 let pieceN = 0; // pieces made this game (the Lab can start further on)
 // One living piece every 7 or 8 plain ones, from those already in.
@@ -204,8 +213,12 @@ function overlap(p, x, z, m) {
 // if the centres gathered across games have. Album pieces are won by a Centro on them, two per game at most.
 const COAT = 'jump-coat', ACC = 'jump-acc', CENTRES = 'jump-centres', PIECES = 'jump-pieces';
 const totalCentres = () => store.get(CENTRES, 0);
-const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && best >= c.need ? c.id : 'lila'; };
-const accNow = () => { const a = ACCS.find(x => x.id === store.get(ACC, null)); return a && totalCentres() >= a.need ? a.id : null; };
+// Lab › Portada › «Todo ganado»: everything counts as won while test mode is on; your real progress is untouched
+// and comes back when you leave tests (Mau: «al final si se quita se reinicia y se limpia»).
+const allWon = () => !!lab?.all;
+const uBest = () => allWon() ? 1e9 : best, uCentres = () => allWon() ? 1e9 : totalCentres();
+const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && uBest() >= c.need ? c.id : 'lila'; };
+const accNow = () => { const a = ACCS.find(x => x.id === store.get(ACC, null)); return a && uCentres() >= a.need ? a.id : null; };
 function dressed() { look.fur = coatNow(); const c = new Cat(); wear(c, accNow()); return c; }
 let cat = dressed(); world.add(cat.root);
 // A new coat or accessory from the album: build the cat again where it stands.
@@ -439,7 +452,7 @@ function devStart(panel = false) {
   loadLab().then(l => { if (panel) l.open(); });
   devBar();
 }
-function devOff() { labUI?.stopBot(); labUI?.close(); devOn = false; unstore(DEV); lab = null; restart(); devBar(); }
+function devOff() { labUI?.stopBot(); labUI?.close(); devOn = false; unstore(DEV); lab = null; redress(); restart(); devBar(); }
 let taps = 0, tapAt = 0;
 document.getElementById('overScore').addEventListener('pointerdown', () => {
   const now = performance.now(); taps = now - tapAt < 700 ? taps + 1 : 1; tapAt = now;
@@ -452,9 +465,9 @@ againBtn.addEventListener('click', e => { e.stopPropagation(); if (state === 'ov
 const homeBtn = document.getElementById('home');
 function goHome() {
   if (state !== 'over' || st <= OVER_READY) return;
-  const won = wonPoses(best), id = won[Math.floor(Math.random() * won.length)];
+  const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
   firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0);
-  restart(true); enterCover(id);
+  restart(true); enterCover(id); drawTags();
 }
 homeBtn.addEventListener('click', e => { e.stopPropagation(); goHome(); });
 homeBtn.addEventListener('pointerdown', e => e.stopPropagation());
@@ -489,7 +502,7 @@ let state = 'drop', st = 0, hold = 0, jump = { vy: 0 }, firstJump = true;
 let slide = null, glide = null, bounce = null; // living pieces: ice slide, cushion glide, jelly bounce
 function press() {
   unlock();
-  if (state === 'over') { if (st > OVER_READY) restart(); return; }
+  if (state === 'over') return; // only its buttons start again or go home (Mau, 15 dic 2026)
   if (state !== 'idle' || glide || bounce) return;
   endWait(); // on ice you can charge while still sliding
   state = 'charge'; st = 0; hold = 0; chargeStart(MAXHOLD);
@@ -516,7 +529,7 @@ function launchTo(end, dir, o = {}) {
 stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || bot || (state === 'over' && e.target.closest('.sheet'))) return; e.preventDefault(); press(); });
 addEventListener('pointerup', () => { if (!bot) release(); });
 addEventListener('pointercancel', () => { if (!bot) release(); });
-addEventListener('keydown', e => { if (bot || e.target.closest?.('.lab-panel')) return; if (state === 'cover' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); play(); return; } if ((e.code === 'Space' || (e.code === 'Enter' && state === 'over')) && !e.repeat) { e.preventDefault(); press(); } });
+addEventListener('keydown', e => { if (bot || e.target.closest?.('.lab-panel')) return; if (state === 'cover' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); play(); return; } if (state === 'over') return; if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(); } });
 addEventListener('keyup', e => { if (e.code === 'Space' && !bot) release(); });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.key === 'Tab' && state === 'over' && !e.target.closest?.('.lab-panel')) { e.preventDefault(); { const f = [homeBtn, againBtn, muteBtn], i = f.indexOf(document.activeElement); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } } });
@@ -571,7 +584,7 @@ function land() {
   const over = cat.root.position.clone().add(new THREE.Vector3(0, 1.1, 0));
   if (hit.d < .2) {
     combo++; centres++; maxCombo = Math.max(maxCombo, combo); const pts = 5 * combo;
-    if (!lab && !wonPieces.has(pl.kind) && gotNow.length < 2) { wonPieces.add(pl.kind); gotNow.push(pl.kind); store.set(PIECES, [...wonPieces]); note(nameOf(pl.kind), 'Al álbum', 'album'); }
+    if (!lab && !wonPieces.has(pl.kind) && gotNow.length < 2) { wonPieces.add(pl.kind); gotNow.push(pl.kind); store.set(PIECES, [...wonPieces]); note(nameOf(pl.kind), 'Al álbum', 'got'); }
     say(combo > 1 ? `Centro por ${combo}, ${pts} puntos` : `Centro, ${pts} puntos`);
     cat.setMood('happy', 1); sfx.perfect(combo); buzz(18); bullseye(at, combo); j.cheer = true;
     popText('+' + fmt(pts), over, 'big'); flash(combo);
@@ -785,13 +798,29 @@ function play() {
 document.getElementById('play').addEventListener('click', e => { e.stopPropagation(); play(); });
 // Álbum and Tu gato, from the cover: what you've won, and what the cat wears (it changes behind the sheet).
 const albumBtn = document.getElementById('albumBtn'), catBtn = document.getElementById('catBtn');
+// What you've already looked at in the album, so what you just won says «Nuevo» on the cover buttons and its card
+// (impeccable critique: no moment rewarded the collector). The first time, everything won so far counts as seen.
+const VIEWED = 'jump-viewed';
+const wonIds = () => [...[...wonPieces].map(k => 'piece:' + k), ...wonPoses(best).map(k => 'pose:' + k),
+  ...COLORS.filter(c => best >= c.need).map(c => 'coat:' + c.id), ...ACCS.filter(a => totalCentres() >= a.need).map(a => 'acc:' + a.id)];
+if (!store.get(VIEWED, null)) store.set(VIEWED, wonIds());
+const viewed = new Set(store.get(VIEWED, []));
+const markViewed = id => { if (allWon() || viewed.has(id)) return; viewed.add(id); store.set(VIEWED, [...viewed]); };
+function drawTags() {
+  const fresh = wonIds().filter(id => !viewed.has(id)), all = allWon();
+  const n = all ? INTRO.length : INTRO.filter(k => wonPieces.has(k)).length;
+  const aNew = !all && fresh.some(id => id.startsWith('piece:') || id.startsWith('pose:')), cNew = !all && fresh.some(id => id.startsWith('coat:') || id.startsWith('acc:'));
+  albumBtn.innerHTML = `Álbum <span class="ctag${aNew ? ' gold' : ''}">${aNew ? 'Nuevo' : `${n}/${INTRO.length}`}</span>`;
+  catBtn.innerHTML = `Tu gato${cNew ? ' <span class="ctag gold">Nuevo</span>' : ''}`;
+}
+drawTags();
 function openSheet(mode, from) {
   if (state !== 'cover') return;
   coverEl.classList.add('browsing');
   import('./album.js').then(({ openAlbum }) => openAlbum({
-    best, centres: totalCentres(), intro: INTRO, nameOf, won: wonPieces, seen: new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(),
+    best: uBest(), centres: uCentres(), centresShown: totalCentres(), intro: INTRO, nameOf, won: allWon() ? new Set(INTRO) : wonPieces, seen: allWon() ? new Set(INTRO) : new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(), viewed: allWon() ? { has: () => true } : viewed, markViewed,
     setCoat: id => { store.set(COAT, id); redress(); }, setAcc: id => { store.set(ACC, id); redress(); },
-    onClose: () => { coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
+    onClose: () => { drawTags(); coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
   }, mode));
 }
 for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
@@ -800,7 +829,7 @@ for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
 }
 document.getElementById('play').addEventListener('pointerdown', e => e.stopPropagation());
 function startWait() {
-  const won = wonPoses(best), id = won[Math.floor(Math.random() * won.length)];
+  const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
   waiting = POSES[id]; waitCtx = poseCtx(); waiting.start?.(waitCtx);
 }
 // Any touch ends the pose: the cat gets up into the charge; the butterfly flies off.
@@ -851,7 +880,9 @@ document.documentElement.classList.add('ready');
 // The lab's bot (js/bot.js) drives the game from here, and test scripts read it.
 window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() { return pieceN; }, press, release, restart, SPEED, MAXHOLD, set speed(v) { speed = v; }, get lab() { return lab; }, set lab(v) { lab = v; },
   // The Lab's choices: saved, and used from the next game on. bot(on): while the bot plays, taps do nothing.
-  get labSet() { return labSet(); }, set labSet(v) { store.set(LAB_SET, v); if (devOn) lab = { ...v }; },
+  get labSet() { return labSet(); }, set labSet(v) { store.set(LAB_SET, v); if (devOn) { const was = allWon(); lab = { ...v }; if (was !== allWon()) redress(); } },
+  // To the cover from anywhere (the Lab).
+  home() { const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)]; firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(true); enterCover(id); },
   bot(on) { bot = on; devBar(); }, get muted() { return isMuted(); }, set muted(v) { setMuted(v); }, mute() { setMuted(true); },
   off: () => devOff(), get best() { return best; },
   // The Lab: any cover pose now (as when the game opens), or the long-wait pose now.
@@ -863,3 +894,17 @@ window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() {
 // Test mode stays on between visits, with the Lab window as it was left.
 devBar();
 if (devOn) { lab = labSet(); restart(); loadLab().then(l => l.restore()); }
+
+// Loading (Mau, 15 dic 2026: «un cargando, una barra con el estilo del juego… como la de peel, sencilla, para que no
+// salga el 0»): the bar creeps forward by itself while the page loads; once the font is in and the first frames are
+// drawn (or after a moment) it fills up and fades, and the cover is already there underneath.
+{
+  const loader = document.getElementById('loader'), bar = loader.querySelector('i');
+  const frames = new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Promise.race([Promise.all([document.fonts.load('800 20px "Baloo 2"'), frames]), new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(async () => {
+    const from = getComputedStyle(bar).width; bar.style.animation = 'none';
+    await bar.animate({ width: [from, '100%'] }, { duration: 240, easing: 'ease-out', fill: 'forwards' }).finished;
+    await loader.animate({ opacity: [1, 0] }, { duration: 200, delay: 80, fill: 'forwards' }).finished;
+    loader.remove();
+  });
+}
