@@ -40,6 +40,13 @@ export function mount(G) {
         <section><h4>Premios</h4>${chips([['0', 'Lo que llevo'], ['1', 'Todo ganado']], k => !!+k === !!G.labSet.all, 'all')}
           <div class="lab-row" style="margin-top:6px"><button type="button" class="go" data-act="home">Ir a Inicio</button></div>
           <p class="lab-info">Con «Todo ganado» tienes todas las piezas, poses, colores y accesorios para ver el Álbum y Tu gato. No toca tu progreso: al salir de pruebas vuelve a lo que llevas.</p></section>
+        <section><h4>Tu progreso de verdad</h4>
+          <p class="lab-info">Ahora: récord ${get('jump-best', 0).toLocaleString('es-MX')}, ${get('jump-centres', 0).toLocaleString('es-MX')} centros, ${get('jump-pieces', []).length} de ${G.intro.length} piezas.</p>
+          <p class="lab-info" style="margin-top:6px">Récord</p>${chips([[0, '0'], [300, '300'], [1000, '1,000'], [2500, '2,500'], [6000, '6,000']], () => false, 'pbest')}
+          <p class="lab-info" style="margin-top:6px">Centros juntados</p>${chips([[0, '0'], [25, '25'], [100, '100'], [300, '300'], [500, '500']], () => false, 'pcen')}
+          <p class="lab-info" style="margin-top:6px">Piezas ganadas (en orden)</p>${chips([[0, '0'], [5, '5'], [10, '10'], [G.intro.length, 'Todas']], () => false, 'ppie')}
+          <div class="lab-row" style="margin-top:8px"><button type="button" data-act="wipe">Empezar desde 0</button></div>
+          <p class="lab-info">Esto sí cambia lo que llevas (para probar como jugador nuevo o con ciertos premios) y recarga. Para jugar con eso, sal de pruebas: en pruebas no se gana nada.</p></section>
         <section><h4>Ver la portada</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'cover')}
           <p class="lab-info">Como al abrir el juego. Afuera de pruebas sale una al azar de las ganadas.</p></section>
         <section><h4>Pose de espera ya</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'wait')}
@@ -85,6 +92,15 @@ export function mount(G) {
     if (d.try) { G.labSet = { ...G.labSet, piece: d.try }; G.restart(); tab = 'partida'; save(); draw(); return; }
     if (d.all !== undefined) { G.labSet = { ...G.labSet, all: !!+d.all }; draw(); return; }
     if (d.act === 'home') { G.home(); return; }
+    // Real progress (Mau, 15 dic 2026: «que me permita comenzar desde 0 todo, o ya con ciertos puntos y centros o piezas»).
+    if (d.pbest !== undefined) { put('jump-best', +d.pbest); location.reload(); return; }
+    if (d.pcen !== undefined) { put('jump-centres', +d.pcen); location.reload(); return; }
+    if (d.ppie !== undefined) { const k = G.intro.slice(0, +d.ppie); put('jump-pieces', k); put('jump-seen', [...new Set([...get('jump-seen', []), ...k])]); location.reload(); return; }
+    if (d.act === 'wipe') {
+      if (!confirm('¿Borrar récord, centros, piezas, colores y accesorios? Tu configuración del Lab se queda.')) return;
+      for (const k of ['jump-best', 'jump-seen', 'jump-pieces', 'jump-centres', 'jump-coat', 'jump-acc', 'jump-viewed']) localStorage.removeItem(k);
+      location.reload(); return;
+    }
     if (d.act === 'start') { G.lab = { ...G.labSet }; G.restart(); return; }
     if (d.act === 'off') { G.off(); return; }
     if (d.act === 'bot') { startRun(); return; }

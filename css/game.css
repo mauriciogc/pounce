@@ -113,9 +113,9 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .over .won[hidden] { display: none; }
 .over .won small { font-weight: 800; font-size: 14px; color: #5a5080; }
 .over .won .wl { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.over .won .wl span { font-weight: 800; font-size: 16px; padding: 1px 12px; border-radius: 11px; border: 2px solid var(--ink); background: var(--gold); box-shadow: 0 3px 0 var(--ink); rotate: -2deg; }
-.over .won .wl span:nth-child(2n) { rotate: 2deg; }
-.over .won .wl span.pose { background: #ffb3cf; } /* poses pink; pieces gold like the «Nuevo» note */
+.over .won .wl span.chip { font-weight: 800; font-size: 16px; padding: 1px 12px; border-radius: 11px; border: 2px solid var(--ink); background: var(--gold); box-shadow: 0 3px 0 var(--ink); rotate: -2deg; }
+.over .won .wl span.chip:nth-child(2n) { rotate: 2deg; }
+.over .won .wl span.chip.pose { background: #ffb3cf; } /* poses pink; pieces gold like the «Nuevo» note */
 /* «Nuevo»: a quick note when a new kind of piece joins, in the Centro tag's place and after it, one at a time. */
 .nuevo { position: absolute; left: 50%; top: 0; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 3px 16px 4px 8px; border-radius: 14px; border: 2.5px solid var(--ink); background: #fff; box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-weight: 800; font-size: 20px; line-height: 1.15; white-space: nowrap; pointer-events: none; opacity: 0; transform-origin: 50% 0; }
 .nuevo .nt { font-size: 15px; padding: 0 8px; border-radius: 9px; border: 2px solid var(--ink); background: var(--gold); rotate: -6deg; }
@@ -129,9 +129,9 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .over .home:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) { .over .home:hover { background: #f4f3ff; } }
 .over .won.next small { font-weight: 700; font-size: 15px; }
-.over .won .wl span.piece { background: #cbbdff; }
-.over .won .wl span.color { background: #ffc99a; }
-.over .won .wl span.acc { background: #a9dcff; }
+.over .won .wl span.chip.piece { background: #cbbdff; }
+.over .won .wl span.chip.color { background: #ffc99a; }
+.over .won .wl span.chip.acc { background: #a9dcff; }
 /* «Al álbum»: a piece won with a Centro (lilac, like its chip on the end card). */
 .nuevo.got .nt { background: #cbbdff; }
 /* Cover: the album button under Jugar. */
@@ -156,7 +156,7 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen button { font-family: 'Baloo 2', system-ui, sans-serif; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .screen .back { justify-self: start; min-height: 44px; padding: 0 16px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; font-weight: 800; font-size: 17px; line-height: 1; box-shadow: 0 4px 0 var(--ink); }
 .screen .back:active, .screen .stabs button:active, .screen .snext button:active, .screen .scard:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-.screen .sbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(env(safe-area-inset-bottom) + 20px); }
+.screen .sbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); padding: 14px 14px calc(env(safe-area-inset-bottom) + 20px); }
 /* Detail and Tu gato: nothing scrolls but the grid; the stage takes the room. */
 .screen .sbody.fill { display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .screen .sbody.fill .stage { flex: 1; min-height: 0; }
@@ -175,19 +175,23 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .scard { position: relative; display: flex; flex-direction: column; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 4px 4px 7px; rotate: var(--tilt, 0deg); transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
 .screen .scard .pic { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; }
 .screen .scard img { width: 100%; height: 100%; display: block; pointer-events: none; }
-.screen .scard img:not([src]) { visibility: hidden; }
+.screen .scard img { transition: opacity 140ms cubic-bezier(.23, 1, .32, 1); }
+.screen .scard img:not([src]) { opacity: 0; }
 .screen .scard b { font-size: 13px; font-weight: 800; line-height: 1.1; text-align: center; min-height: 2.2em; display: flex; align-items: center; text-wrap: balance; }
-.screen .scard.seen { background: #f1f2f7; border-color: #9aa0b8; box-shadow: 0 4px 0 #9aa0b8; color: #4f5573; }
-.screen .scard.seen img { opacity: .5; filter: saturate(.55); }
-.screen .scard.slot { background: #f7f3e8; border: 3px dashed #9e98c4; box-shadow: none; color: #5b5490; }
-.screen .scard.slot.next { border-color: var(--ink); background: #fff8dc; }
+/* Third pass (review: the hierarchy was upside down): won strongest; seen in the middle, an even grey picture;
+   unseen the weakest, an empty dashed place with its number; only the next one shows its ink drawing. */
+.screen .scard.seen { background: #fff; border-color: #b7b2d6; box-shadow: 0 3px 0 #b7b2d6; color: #4f5573; }
+.screen .scard.seen img { filter: grayscale(1) contrast(.6) brightness(1.2); opacity: .85; }
+.screen .scard.slot { background: rgba(255, 255, 255, .2); border: 2.5px dashed rgba(42, 33, 80, .3); box-shadow: none; color: rgba(42, 33, 80, .6); }
+.screen .scard.slot .pic.big { display: grid; place-items: center; font-weight: 800; font-size: 28px; color: rgba(42, 33, 80, .35); }
+.screen .scard.slot.next { border: 3px dashed var(--ink); background: #fff8dc; color: var(--ink); }
 .screen .scard.on { background: var(--gold); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); color: var(--ink); }
 .screen .scard.trying { border-style: dashed; border-color: var(--ink); background: #fff8dc; box-shadow: none; color: var(--ink); }
 .screen .scard.trying img { opacity: 1; filter: none; }
 /* Little tags on the cards: ink for what it needs, gold for new, dashed for trying on. */
-.screen .scard .tag { position: absolute; top: -9px; left: 50%; translate: -50% 0; rotate: -3deg; font-style: normal; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 9px; background: var(--ink); color: #fff; }
-.screen .scard .tag.gold { background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 2px 7px; }
-.screen .scard .tag.dash { background: #fff; color: var(--ink); border: 2px dashed var(--ink); padding: 2px 7px; }
+.screen .scard .ctg { position: absolute; top: -9px; left: 50%; translate: -50% 0; rotate: -3deg; font-style: normal; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 9px; background: var(--ink); color: #fff; }
+.screen .scard .ctg.gold { background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 2px 7px; }
+.screen .scard .ctg.dash { background: #fff; color: var(--ink); border: 2px dashed var(--ink); padding: 2px 7px; }
 .screen .scard .num { position: absolute; top: 6px; left: 9px; font-style: normal; font-weight: 800; font-size: 13px; color: #8a82bd; }
 .screen .four .scard b { font-size: 13px; }
 /* The 3D stage: drag to turn (the grab hand only here); the label is stuck on its bottom. */
@@ -195,7 +199,9 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; }
 .screen .stage canvas.grabbing { cursor: grabbing; }
 .screen .sinfo { position: absolute; left: 14px; right: 14px; bottom: 0; background: #fff; border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 4px 0 var(--ink); padding: 10px 14px 12px; touch-action: pan-y; }
-.screen.gato .sinfo { min-height: 112px; }
+.screen.gato .sinfo { height: 112px; overflow: hidden; }
+.screen .sinfo .sput { display: block; font-weight: 800; font-size: 13px; color: #6f6896; margin-bottom: 1px; }
+.screen .sinfo .sput.try { color: var(--ink); }
 .screen .sinfo h3 { margin: 0; font-size: 24px; line-height: 1.1; font-weight: 800; }
 .screen .sinfo p { margin: 4px 0 0; font-weight: 600; font-size: 15px; color: #4a4170; }
 .screen .sinfo .sstat { color: var(--ink); font-weight: 800; }
@@ -203,7 +209,7 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .sbar { height: 12px; margin-top: 8px; border-radius: 8px; border: 2px solid var(--ink); background: #eef0f6; overflow: hidden; }
 .screen .sbar i { display: block; height: 100%; border-radius: 0 6px 6px 0; background: #a9a6ee; }
 /* «Ya es tuya» / «¡Nueva!»: a gold stamp on the stage. */
-.screen .stamp { position: absolute; top: 8px; right: 22px; z-index: 1; rotate: 8deg; padding: 4px 14px; border-radius: 12px; border: 3px solid var(--ink); background: var(--gold); box-shadow: 0 3px 0 var(--ink); font-weight: 800; font-size: 18px; line-height: 1.1; pointer-events: none; }
+.screen .stamp { position: absolute; top: -20px; right: 12px; z-index: 1; rotate: 8deg; padding: 4px 14px; border-radius: 12px; border: 3px solid var(--ink); background: var(--gold); box-shadow: 0 3px 0 var(--ink); font-weight: 800; font-size: 18px; line-height: 1.1; pointer-events: none; }
 /* What the cat wears now, on a sticker over the stage. */
 .screen .outfit { position: absolute; top: 6px; left: 14px; z-index: 1; display: flex; gap: 6px; pointer-events: none; }
 .screen .outfit span { padding: 3px 10px; border-radius: 10px; border: 2px solid var(--ink); background: #fff; font-weight: 800; font-size: 13px; line-height: 1.2; }
@@ -222,3 +228,23 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .loader b { display: block; width: 160px; height: 18px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: 0 3px 0 var(--ink); overflow: hidden; }
 .loader i { display: block; width: 0; height: 100%; background: #a9a6ee; animation: loading 1.4s cubic-bezier(.2, .7, .3, 1) forwards; }
 @keyframes loading { to { width: 80%; } }
+/* End card, third pass (game-over review, 15 dic 2026): the chip only for what changed; prizes as little stickers;
+   nothing won: the closest prize with its picture and a bar. */
+.over .best small { font-size: 13px; font-weight: 700; margin-left: 4px; opacity: .75; }
+.over .best.soft { background: #fff1c2; }
+.over .won .wl { gap: 8px; }
+.over .won .wl .wt { display: flex; flex-direction: column; align-items: center; width: 78px; padding: 4px 4px 6px; border-radius: 14px; border: 2px solid var(--ink); background: #fff; box-shadow: 0 3px 0 var(--ink); rotate: -2deg; font-size: inherit; }
+.over .won .wl .wt:nth-child(2n) { rotate: 2deg; }
+.over .won .wl .wt img { width: 60px; height: 60px; display: block; }
+.over .won .wl .wt img:not([src]) { visibility: hidden; }
+.over .won .wl .wt b { font-size: 13px; line-height: 1.05; font-weight: 800; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; white-space: normal; text-wrap: balance; }
+.over .won .wl .wt i { margin-top: 2px; padding: 0 6px; border-radius: 7px; font-style: normal; font-weight: 800; font-size: 12px; line-height: 1.4; background: var(--gold); }
+.over .won .wl .wt.piece i { background: #cbbdff; } .over .won .wl .wt.pose i { background: #ffb3cf; } .over .won .wl .wt.color i { background: #ffc99a; } .over .won .wl .wt.acc i { background: #a9dcff; }
+.over .won .wl .wmore { flex-basis: 100%; font-weight: 700; font-size: 14px; color: #5a5080; }
+.over .won .wl .prog { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px 8px 6px; border-radius: 16px; border: 2px solid var(--ink); background: #f4f3ff; text-align: left; }
+.over .won .wl .prog img { width: 54px; height: 54px; flex: none; }
+.over .won .wl .prog > span { flex: 1; min-width: 0; }
+.over .won .wl .prog b { display: block; font-size: 15px; line-height: 1.15; font-weight: 800; color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; white-space: normal; }
+.over .won .wl .prog em { display: block; font-style: normal; font-weight: 700; font-size: 13px; color: #5a5080; }
+.over .pbar { display: block; height: 10px; margin: 4px 0 2px; border-radius: 6px; border: 2px solid var(--ink); background: #fff; overflow: hidden; }
+.over .pbar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #a9a6ee; }

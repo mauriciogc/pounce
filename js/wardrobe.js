@@ -63,11 +63,11 @@ function crown() {
   g.position.set(0, .26, -.01); g.rotation.x = -.12; return { at: 'head', g };
 }
 export const ACCS = [
-  { id: 'gorrito', name: 'Gorrito tejido', need: 25, make: beanie },
-  { id: 'lentes', name: 'Lentes redondos', need: 75, make: glasses },
-  { id: 'mono', name: 'Moño', need: 150, make: bow },
-  { id: 'mochila', name: 'Mochilita del mandado', need: 300, make: backpack },
-  { id: 'corona', name: 'Corona de papel', need: 500, make: crown },
+  { id: 'gorrito', name: 'Gorrito tejido', the: 'El gorrito tejido', need: 25, make: beanie },
+  { id: 'lentes', name: 'Lentes redondos', the: 'Los lentes redondos', need: 75, make: glasses },
+  { id: 'mono', name: 'Moño', the: 'El moño', need: 150, make: bow },
+  { id: 'mochila', name: 'Mochilita del mandado', the: 'La mochilita del mandado', need: 300, make: backpack },
+  { id: 'corona', name: 'Corona de papel', the: 'La corona de papel', need: 500, make: crown },
 ];
 
 // Put an accessory on a freshly built cat (null: none). Returns its group (the album draws a locked one as a shadow).

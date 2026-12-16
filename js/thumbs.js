@@ -32,7 +32,7 @@ function setup() {
 function frame(obj, { dir = [1, .9, 1], pad = 1.12, at = null, r: fixed = 0, sphere = false } = {}) {
   obj.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(obj), c = at || box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
-  const r = fixed || (sphere ? s.length() * .5 * .96 : Math.max(s.x, s.y, s.z) * .5 * pad) + .02;
+  const r = fixed || (sphere ? s.length() * .5 * 1.02 : Math.max(s.x, s.y, s.z) * .5 * pad) + .02;
   const d = new THREE.Vector3(...dir).normalize();
   cam.position.copy(c).addScaledVector(d, 20); cam.lookAt(c);
   cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.updateProjectionMatrix();
@@ -70,18 +70,18 @@ function posedCat(coat, acc, T, steps = 40) {
   return { c, g };
 }
 const makers = {
-  piece: ({ kind }) => { const p = LIVE[kind] ? LIVE[kind](stubEnv) : PROPS[kind](seeded(7)); return { obj: p.g, opts: { sphere: true } }; },
+  piece: ({ kind }) => { const p = LIVE[kind] ? LIVE[kind](stubEnv) : PROPS[kind](seeded(7)); p.tick?.(0); return { obj: p.g, opts: { sphere: true } }; },
   // The cat's head and shoulders, three-quarters (never head-on). A locked accessory is a shadow on it.
   head: ({ coat, acc, lockAcc }) => {
     const { c, g } = posedCat(coat, acc, { ...REST, arms: .04, elbow: .12, headYaw: .2, headPitch: -.05 });
     if (lockAcc && g) g.traverse(m => { if (m.isMesh) m.material = shadowM; });
     c.root.rotation.y = .75; c.root.updateMatrixWorld(true);
-    const back = acc === 'mochila', at = (back ? c.chest : c.head).getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, back ? .12 : -.05, 0));
-    return { obj: c.root, opts: { dir: back ? [-1, .35, -.7] : [.35, .25, 1], at, r: back ? .5 : .46 } };
+    const back = acc === 'mochila', at = (back ? c.chest : c.head).getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, back ? .12 : acc === 'corona' ? .18 : .1, 0));
+    return { obj: c.root, opts: { dir: back ? [-1, .35, -.7] : [.35, .25, 1], at, r: back ? .55 : .58 } };
   },
   // A pose on its piece; the camera sits at 45 degrees, the cat faces the front, so it shows three-quarters.
   pose: ({ id, coat, acc }) => {
-    const P = POSES[id], g = new THREE.Group(), pc = LIVE[P.piece] ? LIVE[P.piece](stubEnv) : PROPS[P.piece](seeded(7)); g.add(pc.g);
+    const P = POSES[id], g = new THREE.Group(), pc = LIVE[P.piece] ? LIVE[P.piece](stubEnv) : PROPS[P.piece](seeded(7)); g.add(pc.g); pc.tick?.(0);
     const top = new THREE.Box3().setFromObject(pc.g).max.y - (P.piece === 'almohada' ? .12 : 0);
     const ctx = { cat: null, yaw: 0, camH: new THREE.Vector3(1, 0, 1).normalize(), add: m => g.add(m), remove: m => g.remove(m) };
     const { c } = posedCat(coat, acc, REST, 1); ctx.cat = c; c.root.position.y = top; c.root.rotation.y = -.15; g.add(c.root);

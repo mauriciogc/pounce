@@ -8,6 +8,7 @@ import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
 import { POSES, wonPoses } from './cover.js';
 import { COLORS, ACCS, wear } from './wardrobe.js';
+import { thumb } from './thumbs.js';
 
 const FLOOR = 0x9fd6d6;
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -346,17 +347,23 @@ const OVER_READY = .45; // seconds before a tap can start again, so the tap that
 // Card in, then the points count up, then the best chip, then the button (when a tap starts the next game).
 function showOver() {
   const scoreOut = document.getElementById('overScore'), ob = document.getElementById('overBest'), card = overEl.querySelector('.card');
-  // First game ever: no chip. Beat it: gold "Nuevo récord". Tie: "Igualaste tu mejor". Otherwise "Mejor N".
-  const rec = !lab && startBest > 0 && score > startBest, tie = !lab && startBest > 0 && score === startBest;
-  ob.textContent = lab ? 'Prueba' : !startBest ? '' : rec ? 'Nuevo récord' : tie ? 'Igualaste tu mejor' : `Mejor ${fmt(best)}`;
-  ob.classList.toggle('rec', rec); card.classList.toggle('rec', rec);
+  // The chip only says what this game changed (the HUD showed «Mejor» all game; game-over review, 15 dic 2026):
+  // first game «Tu primer récord», beat it «Nuevo récord · antes N», tie «¡Empataste tu récord!», otherwise nothing.
+  const first = !lab && !startBest && score > 0, rec = !lab && startBest > 0 && score > startBest, tie = !lab && startBest > 0 && score === startBest;
+  ob.innerHTML = lab ? 'Prueba' : first ? 'Tu primer récord' : rec ? `Nuevo récord <small>antes ${fmt(startBest)}</small>` : tie ? '¡Empataste tu récord!' : '';
+  ob.classList.toggle('rec', rec); ob.classList.toggle('soft', first || tie); card.classList.toggle('rec', rec);
   // One fact about this run, never a reproach.
-  document.getElementById('overStat').innerHTML = maxCombo > 1 ? `Mejor combo <strong>x${maxCombo}</strong>` : centres ? `Centros <strong>${centres}</strong>` : '';
-  const { chips: won, next } = wonThisGame(), wonEl = document.getElementById('overWon');
+  document.getElementById('overStat').innerHTML = maxCombo > 1 ? `Combo <strong>x${maxCombo}</strong>` : centres ? `<strong>${centres}</strong> ${centres === 1 ? 'centro' : 'centros'} en esta partida` : '';
+  const { chips: won, next } = wonThisGame(), wonEl = document.getElementById('overWon'), wl = wonEl.querySelector('.wl');
   wonEl.hidden = !won.length && !next; wonEl.classList.toggle('next', !won.length);
-  wonEl.querySelector('small').textContent = won.length ? 'Ganaste' : next;
-  wonEl.querySelector('.wl').innerHTML = won.map(w => `<span class="${w.c}">${w.t}</span>`).join('');
-  drawPeek(rec);
+  wonEl.querySelector('small').textContent = won.length ? 'Ganaste' : '';
+  // Won: a little sticker per prize (picture, name, what it is); three at most, the rest «+N más».
+  const tile = (w, i) => `<span class="wt ${w.c}"><img id="wt${i}" alt=""><b>${w.t}</b><i>${w.k}</i></span>`;
+  if (won.length) wl.innerHTML = won.slice(0, 3).map(tile).join('') + (won.length > 3 ? `<span class="wmore">+${won.length - 3} más en el álbum y en Tu gato</span>` : '');
+  // Nothing won: the closest prize, with its picture and how far you are.
+  else if (next) wl.innerHTML = `<span class="prog"><img id="wt0" alt=""><span><b>${next.t}</b><span class="pbar"><i style="width:${Math.min(100, next.have / next.need * 100)}%"></i></span><em>${next.line}</em></span></span>`;
+  for (const [i, w] of (won.length ? won.slice(0, 3) : next ? [next] : []).entries()) thumb(w.pic, false, url => { const img = document.getElementById('wt' + i); if (img) img.src = url; });
+  drawPeek(rec || tie || first || won.length > 0);
   overEl.hidden = false; stage.classList.add('ended'); document.getElementById('hud').setAttribute('aria-hidden', 'true');
   // Long scores shrink to fit the card: measure the final number at full size, then scale it down.
   card.style.setProperty('--fs', '96px'); scoreOut.textContent = fmt(score);
@@ -370,35 +377,44 @@ function showOver() {
   const t0 = performance.now(), dur = still || score === 0 ? 0 : 420;
   const tick = now => { const u = dur ? Math.min(1, (now - t0) / dur) : 1; scoreOut.textContent = fmt(Math.round(score * (1 - (1 - u) ** 3))); if (u < 1) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  ob.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.06)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 300, delay: dur * .8, easing: 'ease-out', fill: 'backwards' });
-  // What this game won pops in, gold and tilted, between the best chip and the button.
-  if (!wonEl.hidden) wonEl.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px) scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 380, delay: dur * .8 + 220, easing: ease, fill: 'backwards' });
+  if (ob.innerHTML) ob.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.06)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 300, delay: dur * .8, easing: 'ease-out', fill: 'backwards' });
+  // What this game won pops in, one sticker after another; the next prize just slides in.
+  if (!wonEl.hidden) {
+    const items = won.length ? [...wl.children] : [wonEl];
+    items.forEach((n, i) => n.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : won.length ? [{ opacity: 0, transform: 'translateY(8px) scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: .6 }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: won.length ? 360 : 260, delay: dur * .8 + 200 + i * 90, easing: ease, fill: 'backwards' }));
+  }
   homeBtn.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: OVER_READY * 1000, easing: ease, fill: 'forwards' });
   againBtn.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: OVER_READY * 1000, easing: ease, fill: 'forwards' })
     .onfinish = () => againBtn.focus({ preventScroll: true });
-  say(`${score} puntos. ${ob.textContent}${won.length ? '. Ganaste ' + won.map(w => w.t).join(', ') : ''}`);
+  say(`${score} puntos. ${ob.textContent}${won.length ? '. Ganaste ' + won.map(w => w.t).join(', ') : next ? '. ' + next.t + ': ' + next.line : ''}`);
 }
 // Lo que ganaste (Mau, 15 dic 2026): album pieces (a Centro on them, two per game), poses and coats won with this
-// game's record, accessories won with the centres gathered. Nothing won: how far the next thing is. Nothing in tests.
+// game's record, accessories won with the centres gathered. Nothing won: the closest next prize (by how far along
+// you are), with a bar. Nothing in tests.
 function wonThisGame() {
-  if (lab) return { chips: [], next: '' };
+  if (lab) return { chips: [], next: null };
   const before = totalCentres(), total = before + centres; store.set(CENTRES, total);
+  const coat = coatNow(), acc = accNow();
   const chips = [
-    ...gotNow.map(k => ({ t: `Pieza: ${nameOf(k)}`, c: 'piece' })),
-    ...Object.values(POSES).filter(p => p.unlock > startBest && p.unlock <= best).map(p => ({ t: `Pose: ${p.name}`, c: 'pose' })),
-    ...COLORS.filter(c => c.need > startBest && c.need <= best).map(c => ({ t: `Color: ${c.name}`, c: 'color' })),
-    ...ACCS.filter(a => a.need > before && a.need <= total).map(a => ({ t: a.name, c: 'acc' })),
+    ...gotNow.map(k => ({ t: nameOf(k), k: 'al álbum', c: 'piece', pic: { type: 'piece', kind: k } })),
+    ...Object.entries(POSES).filter(([, p]) => p.unlock > startBest && p.unlock <= best).map(([id, p]) => ({ t: p.name, k: 'pose', c: 'pose', pic: { type: 'pose', id, coat, acc } })),
+    ...COLORS.filter(c => c.need > startBest && c.need <= best).map(c => ({ t: c.name, k: 'pelaje', c: 'color', pic: { type: 'head', coat: c.id, acc: null } })),
+    ...ACCS.filter(a => a.need > before && a.need <= total).map(a => ({ t: a.name, k: 'para tu gato', c: 'acc', pic: { type: 'head', coat, acc: a.id } })),
   ];
-  let next = '';
+  let next = null;
   if (!chips.length) {
-    const a = ACCS.find(x => x.need > total), c = COLORS.find(x => x.need > best);
-    next = a ? `Faltan ${fmt(a.need - total)} centros para ${a.name}` : c ? `Faltan ${fmt(c.need - best)} puntos de récord para ${c.name}` : '';
+    const cands = [];
+    const a = ACCS.find(x => x.need > total), c = COLORS.find(x => x.need > best), p = Object.entries(POSES).find(([, x]) => x.unlock > best);
+    if (a) cands.push({ t: `${a.the} para tu gato`, have: total, need: a.need, line: `${fmt(total)} de ${fmt(a.need)} centros`, pic: { type: 'head', coat, acc: a.id, lockAcc: true } });
+    if (c) cands.push({ t: `Pelaje ${c.name.toLowerCase()}`, have: best, need: c.need, line: `Récord ${fmt(best)} de ${fmt(c.need)}`, pic: { type: 'head', coat: c.id, acc: null } });
+    if (p) cands.push({ t: `La pose ${p[1].name}`, have: best, need: p[1].unlock, line: `Récord ${fmt(best)} de ${fmt(p[1].unlock)}`, pic: { type: 'pose', id: p[0], coat, acc } });
+    next = cands.sort((x, y) => y.have / y.need - x.have / x.need)[0] || null;
   }
   return { chips, next };
 }
 // The peeking cat: a second small renderer draws our own cat once per card (dazed, or arms up on a record).
 let peekR = null, peekScene, peekCam, peekCat;
-function drawPeek(rec) {
+function drawPeek(rec) { // rec: happy (a record, a tie, a first game or a prize); otherwise dazed
   if (!peekR) {
     peekR = new THREE.WebGLRenderer({ canvas: document.getElementById('overCat'), alpha: true, antialias: true });
     peekR.setPixelRatio(1); peekR.setSize(320, 320, false);

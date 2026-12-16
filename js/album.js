@@ -78,6 +78,7 @@ function build() {
 }
 function step(d) {
   const n = list().length; detail = (detail + d + n) % n; draw();
+  if (!calm()) el.querySelector('#sstage canvas')?.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
   if (!calm()) el.querySelector('.sinfo')?.animate([{ opacity: 0, transform: `translateX(${d * 24}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
 }
 function back() {
@@ -113,15 +114,16 @@ function draw() {
     const next = G.intro.findIndex(k => !G.won.has(k) && !G.seen.has(k));
     html += `<p class="slead">Cae en el centro de una pieza para pegarla en tu álbum.</p><div class="sgrid">${G.intro.map((k, i) => {
       const won = G.won.has(k), seen = won || G.seen.has(k);
-      if (won) return `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b>${isNew('piece:' + k) ? '<i class="tag gold">Nueva</i>' : ''}</button>`;
+      if (won) return `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b>${isNew('piece:' + k) ? '<i class="ctg gold">Nueva</i>' : ''}</button>`;
       if (seen) return `<button type="button" class="scard seen" data-item="${i}" aria-label="${G.nameOf(k)}, sin ganar">${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b></button>`;
-      return `<button type="button" class="scard slot${i === next ? ' next' : ''}" data-item="${i}" aria-label="Pieza ${i + 1}, por descubrir">${pic({ type: 'piece', kind: k }, true)}<b>${i === next ? 'Sale pronto' : 'Por ver'}</b><i class="num">${i + 1}</i>${i === next ? '<i class="tag gold">La siguiente</i>' : ''}</button>`;
+      if (i === next) return `<button type="button" class="scard slot next" data-item="${i}" aria-label="Pieza ${i + 1}, la siguiente por descubrir">${pic({ type: 'piece', kind: k }, true)}<b>Sale pronto</b><i class="num">${i + 1}</i><i class="ctg gold">La siguiente</i></button>`;
+      return `<button type="button" class="scard slot" data-item="${i}" aria-label="Pieza ${i + 1}, por descubrir"><span class="pic big">${i + 1}</span><b>Por ver</b></button>`;
     }).join('')}</div>`;
   } else {
     html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato.</p><div class="sgrid two">${Object.entries(POSES).map(([id, p], i) => {
       const ok = G.best >= p.unlock;
-      return ok ? `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${isNew('pose:' + id) ? '<i class="tag gold">Nueva</i>' : ''}</button>`
-        : `<button type="button" class="scard slot" data-item="${i}">${pic({ type: 'pose', id, coat: 'lila', acc: null }, true)}<b>${p.name}</b><i class="tag">récord ${fmt(p.unlock)}</i></button>`;
+      return ok ? `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${isNew('pose:' + id) ? '<i class="ctg gold">Nueva</i>' : ''}</button>`
+        : `<button type="button" class="scard seen" data-item="${i}">${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b><i class="ctg">récord ${fmt(p.unlock)}</i></button>`;
     }).join('')}</div>`;
   }
   body.innerHTML = html;
@@ -143,13 +145,13 @@ function drawDetail(body) {
   }
   if (!locked) { const fresh = isNew(id); stamp = `<span class="stamp${fresh ? ' fresh' : ''}">${fresh ? '¡Nueva!' : 'Ya es tuya'}</span>`; G.markViewed(id); }
   const hint = tab === 'piezas' ? 'Toca para que salte otra vez · arrastra para girar' : 'Arrastra para girar';
-  body.innerHTML = `<div class="stage" id="sstage">${stamp}
-      <div class="sinfo"><h3>${name}</h3><p>${about}</p>${status}<small class="shint">${hint}</small></div></div>
+  body.innerHTML = `<div class="stage" id="sstage">
+      <div class="sinfo">${stamp}<h3>${name}</h3><p>${about}</p>${status}<small class="shint">${hint}</small></div></div>
     <nav class="snext"><button type="button" data-step="-1">Anterior</button><span>${detail + 1} de ${n}</span><button type="button" data-step="1">Siguiente</button></nav>`;
   const st = body.querySelector('#sstage');
   view(st).show(tab === 'piezas' ? pieceScene(key, locked) : poseScene(key), locked && tab === 'poses');
   const s = st.querySelector('.stamp.fresh');
-  if (s && !calm()) s.animate([{ transform: 'rotate(8deg) scale(1.9)', opacity: 0 }, { transform: 'rotate(8deg) scale(.92)', opacity: 1, offset: .55 }, { transform: 'rotate(8deg) scale(1)' }], { duration: 420, delay: 650, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
+  if (s && !calm()) s.animate([{ transform: 'rotate(8deg) scale(1.9)', opacity: 0 }, { transform: 'rotate(8deg) scale(.92)', opacity: 1, offset: .55 }, { transform: 'rotate(8deg) scale(1)' }], { duration: 380, delay: tab === 'piezas' ? 1350 : 300, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
   swipe(st.querySelector('.sinfo'));
 }
 // Swipe the label sideways to go to the next or the previous one.
@@ -167,19 +169,20 @@ function drawCat(body) {
   let info;
   if (trying) {
     const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = 'acc' in trying && ACCS.find(x => x.id === trying.acc);
-    info = c ? `<h3>${c.name}</h3><p>Así te verías. ${COLOR_ABOUT[c.id]}</p><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
-      : `<h3>${a.name}</h3><p>Así te verías. ${ACC_ABOUT[a.id]}</p><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
-  } else if (gtab === 'color') info = `<h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>`;
-  else info = aw ? `<h3>${aw.name}</h3><p>${ACC_ABOUT[aw.id]}</p>` : `<h3>Sin accesorio</h3><p>La bufanda se queda siempre.</p>`;
-  const wearing = `<span>Puesto: ${cw.name}${aw ? ` + ${aw.name.toLowerCase()}` : ''}</span>${trying ? '<span class="try">Probando</span>' : ''}`;
+    info = c ? `<small class="sput try">Probando: así te verías</small><h3>${c.name}</h3><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
+      : `<small class="sput try">Probando: así te verías</small><h3>${a.name}</h3><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
+  } else {
+    const put = `<small class="sput">Puesto: ${cw.name}${aw ? ` + ${aw.name.toLowerCase()}` : ''}</small>`;
+    info = put + (gtab === 'color' ? `<h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>` : aw ? `<h3>${aw.name}</h3><p>${ACC_ABOUT[aw.id]}</p>` : `<h3>Sin accesorio</h3><p>La bufanda se queda siempre.</p>`);
+  }
   const cells = gtab === 'color'
     ? COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
-        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="tag dash">Probando</i>' : ok ? (nw ? '<i class="tag gold">Nuevo</i>' : '') : `<i class="tag">${fmt(c.need)}</i>`}</button>`; }).join('')
+        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(c.need)}</i>`}</button>`; }).join('')
     : [{ id: '', name: 'Ninguno', need: 0 }, ...ACCS].map(a => { const ok = G.centres >= a.need, on = (G.acc || '') === a.id, tr = trying && 'acc' in trying && trying.acc === a.id, nw = ok && a.id && isNew('acc:' + a.id);
-        return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id || null, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="tag dash">Probando</i>' : ok ? (nw ? '<i class="tag gold">Nuevo</i>' : '') : `<i class="tag">${fmt(a.need)}</i>`}</button>`; }).join('');
+        return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id || null, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(a.need)}</i>`}</button>`; }).join('');
   for (const c of COLORS) if (gtab === 'color' && G.best >= c.need) G.markViewed('coat:' + c.id);
   for (const a of ACCS) if (gtab === 'acc' && G.centres >= a.need) G.markViewed('acc:' + a.id);
-  body.innerHTML = `<div class="stage" id="sstage"><div class="outfit">${wearing}</div><div class="sinfo">${info}</div></div>
+  body.innerHTML = `<div class="stage" id="sstage"><div class="sinfo">${info}</div></div>
     <nav class="stabs"><button type="button" data-gtab="color" class="${gtab === 'color' ? 'on' : ''}">Color</button><button type="button" data-gtab="acc" class="${gtab === 'acc' ? 'on' : ''}">Accesorio</button></nav>
     <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
     <div class="sgrid four">${cells}</div></div>`;
@@ -214,28 +217,49 @@ function airPose(k) {
   return o;
 }
 // The piece on its floor; your cat waits beside it, jumps on, and the piece does its thing. Tap: again.
+// Living pieces run their own reactions from js/vivas.js through a small host (the recipe book tugs and slams, the
+// fragile box loses its tape…); the cat hops off before the bad ending. Third pass (review, 15 dic 2026): the cat
+// waits far enough not to go through the piece, the arc clears tall pieces, it never turns to face you.
+const REAL = { fragil: 1, libro: 1, gelatina: 1, almohada: 1, hielo: 1 }; // start() is safe in the album
 function pieceScene(kind, locked) {
-  const g = new THREE.Group(), inner = new THREE.Group(), p = LIVE[kind] ? LIVE[kind](stubEnv) : PROPS[kind](seeded(7)); g.add(inner); inner.add(p.g);
-  if (locked) p.g.traverse(m => { if (m.isMesh) m.material = silM; });
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const runs = [];
+  let s; // the cat's state, read by the host's riding()
+  const env = new Proxy({
+    run: gen => { gen.next(); runs.push(gen); }, add: m => inner.add(m), remove: m => inner.remove(m),
+    riding: () => s && (s.ph === 'land' || s.ph === 'idle'), holding: () => false,
+  }, { get: (o, k) => k in o ? o[k] : () => {} });
+  const build = () => { const p = LIVE[kind] ? LIVE[kind](env) : PROPS[kind](seeded(7)); p.tick?.(0); if (locked) p.g.traverse(m => { if (m.isMesh) m.material = silM; }); return p; };
+  let p = build(); inner.add(p.g);
   const box = new THREE.Box3().setFromObject(p.g), size = box.getSize(new THREE.Vector3());
-  const top = box.max.y - (kind === 'almohada' ? .12 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .5;
+  const top0 = (p.top ? p.top() : box.max.y) - (kind === 'almohada' ? .06 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .8;
+  const topNow = () => (kind === 'globo' ? top0 : p.top ? p.top() - (kind === 'almohada' ? .06 : 0) : top0);
   const cat = dressed(G.coat, G.acc); inner.add(cat.root);
   inner.position.x = -(sx - foot) / 2; // turn around the middle of the piece and the cat
-  const [react, soft] = REACT[kind] || [];
-  const s = { ph: 'wait', u: 0, x: sx, y: 0 };
+  let [react, soft] = REACT[kind] || [];
+  if (kind === 'almohada') soft = .18;
+  const landZ = kind === 'charola' ? .35 : 0;
+  s = { ph: calm() ? 'idle' : 'wait', u: calm() ? 1 : 0, x: calm() ? 0 : sx, y: 0, turn: 0 };
   const go = ph => { s.ph = ph; s.u = 0; };
+  const fresh = () => { inner.remove(p.g); runs.length = 0; p = build(); inner.add(p.g); };
   const tick = (t, dt) => {
-    s.u += dt; const u = s.u; let T = { ...REST, headYaw: Math.sin(t * .6) * .2, tailWag: .12 }, lift = 0, sq = 1;
-    p.g.scale.y = 1; p.g.position.y = 0;
-    if (s.ph === 'wait') { // on the floor, looking at it; crouches before the jump
-      s.x = sx; s.y = 0; cat.root.rotation.y = -Math.PI / 2;
-      const k = smooth((u - .35) / .35); Object.assign(T, { crouch: .55 * k, arms: 1.3 * k, elbow: .3 + .3 * k, pitch: .22 * k, earBack: .6 * k, headPitch: -.12 * k });
-      if (u > .75) go('jump');
-    } else if (s.ph === 'jump' || s.ph === 'off') { // an arc to the top, or back down to the floor
-      const D = .6, k = Math.min(1, u / D), up = s.ph === 'jump';
-      s.x = up ? sx * (1 - k) : sx * k; s.y = (up ? top * k : top * (1 - k)) + Math.sin(Math.PI * k) * .55;
-      cat.root.rotation.y = up ? -Math.PI / 2 : Math.PI / 2; T = airPose(k);
-      if (k >= 1) go(up ? 'land' : 'wait');
+    for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
+    p.tick?.(dt);
+    s.u += dt; const u = s.u, top = topNow(); let T = { ...REST, headYaw: Math.sin(t * .6) * .2, tailWag: .12 }, lift = 0, sq = 1, z = 0;
+    if (react !== 'rise') p.g.position.y = 0;
+    if (react === 'sink' || react === 'bounce') p.g.scale.y = 1;
+    if (s.ph === 'wait') { // on the floor, turning back to the piece (away from you), then a crouch before the jump
+      s.x = sx; s.y = 0;
+      cat.root.rotation.y = s.turn ? Math.PI / 2 + Math.PI * smooth(u / .35) : -Math.PI / 2;
+      const k = smooth((u - .45) / .35); Object.assign(T, { crouch: .55 * k, arms: 1.3 * k, elbow: .3 + .3 * k, pitch: .22 * k, earBack: .6 * k, headPitch: -.12 * k });
+      if (u > .85) { s.turn = 0; go('jump'); }
+    } else if (s.ph === 'jump' || s.ph === 'off') { // an arc that clears the piece, up or back down
+      const D = .5 + .12 * top, k = Math.min(1, u / D), up = s.ph === 'jump', e = smooth(k);
+      s.x = up ? sx * (1 - e) : sx * e;
+      s.y = (up ? top * (1 - (1 - k) ** 3) : top * (1 - k ** 3)) + .45 * Math.sin(Math.PI * k);
+      cat.root.rotation.y = up ? -Math.PI / 2 : -Math.PI / 2 - Math.PI * smooth(k / .3); // turns away from you
+      T = airPose(k);
+      if (k >= 1) { if (up) { go('land'); if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind]) fresh(); } }
     } else { // landed: settle, then stand and look around; the piece reacts
       s.x = 0; s.y = top; cat.root.rotation.y = -Math.PI / 2;
       const r = s.ph === 'land' ? u : u + .4, f = Math.exp(-r * 6);
@@ -243,33 +267,40 @@ function pieceScene(kind, locked) {
       if (s.ph === 'land' && u > .4) go('idle');
       if (react === 'sink') { sq = 1 - soft * Math.exp(-r * 3.5) * Math.cos(r * 9); }
       else if (react === 'bounce') { const b = Math.abs(Math.sin(r * Math.PI / .55)) * .5 * Math.exp(-r * 1.6); lift = r < 2.2 ? b : 0; sq = 1 - .12 * Math.exp(-r * 4) * Math.abs(Math.cos(r * Math.PI / .55)); if (lift > .02) Object.assign(T, airPose(.85)); }
-      else if (react === 'slide') { s.x = -Math.min(.35, smooth(r / .8) * .35); }
-      else if (react === 'spin') { const a = 2.4 * (1 - Math.exp(-r * 1.2)); p.g.rotation.y = a; cat.root.rotation.y = -Math.PI / 2 + a; }
+      else if (react === 'slide') { const k = Math.min(1, r / .55); s.x = -.5 * (1 - (1 - k) ** 3); if (r < .8) Object.assign(T, { splay: 1.2, arms: -1, pitch: -.15, tailA: .6 }); }
+      else if (react === 'spin') { const a = -Math.PI * (1 - Math.exp(-r * 2.5)); p.g.rotation.y = a; cat.root.rotation.y = -Math.PI / 2 + a; z = landZ; s.x = Math.sin(a) * z; z = Math.cos(a) * z; }
       else if (react === 'rise') { p.g.position.y = .35 * smooth(r / 1.6); lift = p.g.position.y; }
-      else if (react === 'toss' && r > 1.4) { p.g.rotation.y = 0; go('off'); }
-      p.g.scale.y = sq; s.y = top * sq + lift;
+      if (kind === 'libro' && p.closed && s.ph === 'idle') go('off');
+      if (kind === 'fragil' && r > 2.2 && s.ph === 'idle') go('off');
+      if (react === 'sink' || react === 'bounce') p.g.scale.y = sq;
+      s.y = top * sq + lift;
     }
-    cat.root.position.set(s.x, s.y, 0); cat.update(dt, T);
+    if (s.ph !== 'idle' && s.ph !== 'land' && react === 'spin') p.g.rotation.y = 0;
+    cat.root.position.set(s.x, s.y, z); cat.update(dt, T);
   };
   tick(0, 1 / 60);
-  return { obj: g, sway: .3, frame: { h: top + 1.2, w: (sx + foot) / 2 + .35 },
-    tick, tap: () => { if (s.ph === 'idle') { p.g.rotation.y = 0; go('off'); } } };
+  // The room it can ever take (any turn, top of the jump, bounce, ears): the viewer frames it so it is never cut.
+  const extra = react === 'bounce' ? .5 : react === 'rise' ? .35 : 0;
+  const yTop = Math.max(top0 + 2 + extra, kind === 'globo' ? 3.5 : 0), r = sx + .35;
+  return { obj: g, sway: .3, env: { yTop, r }, fixed: true, tick,
+    tap: () => { if (s.ph === 'idle' || s.ph === 'land') { if (react === 'spin') p.g.rotation.y = 0; go('off'); } } };
 }
 function poseScene(id) {
-  const P = POSES[id], g = new THREE.Group(), pc = LIVE[P.piece] ? LIVE[P.piece](stubEnv) : PROPS[P.piece](seeded(7)); g.add(pc.g);
+  const P = POSES[id], g = new THREE.Group(), pc = LIVE[P.piece] ? LIVE[P.piece](stubEnv) : PROPS[P.piece](seeded(7)); g.add(pc.g); pc.tick?.(0);
   const top = new THREE.Box3().setFromObject(pc.g).max.y - (P.piece === 'almohada' ? .12 : 0);
   const cat = dressed(G.coat, G.acc); cat.root.position.y = top; g.add(cat.root);
   const ctx = { cat, yaw: 0, camH: new THREE.Vector3(0, 0, 1), add: m => g.add(m), remove: m => g.remove(m) };
   P.start?.(ctx);
-  const pb = new THREE.Box3().setFromObject(pc.g), sz = pb.getSize(new THREE.Vector3()), fr = { h: top + 1.5, w: Math.max(sz.x, sz.z) * .6 + .25 };
-  return { obj: g, sway: .8, frame: fr, tick: (t, dt, yaw) => {
+  const sz = new THREE.Box3().setFromObject(pc.g).getSize(new THREE.Vector3()), foot = Math.max(sz.x, sz.z) * .5;
+  return { obj: g, sway: .8, env: { yTop: top + 2.1, r: Math.max(1.42 * foot, .8) }, fixed: true, tick: (t, dt, yaw) => {
     ctx.yaw = 0; ctx.camH.set(-Math.sin(yaw), 0, Math.cos(yaw)); // where the camera is, seen from the turned group
     P.tick?.(t, ctx, dt); cat.update(dt, P.pose(t, ctx)); cat.root.rotation.y = ctx.turn || 0;
   } };
 }
+// Tu gato: the backpack lives on its back, so with it the cat shows its back three-quarters.
 function catScene(coat, acc) {
   const cat = dressed(coat, acc);
-  return { obj: cat.root, sway: .8, cat, frame: { h: 1.68, w: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
+  return { obj: cat.root, sway: acc === 'mochila' ? Math.PI - .8 : .8, cat, env: { yTop: 2.3, r: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
 }
 
 /* ---------- The viewer: one renderer, the game's orthographic view; drag turns it (with a little momentum);
@@ -289,7 +320,7 @@ function makeViewer() {
   const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.035, 56), new THREE.MeshBasicMaterial({ color: 0x2a2150 })); ring.rotation.x = -Math.PI / 2; ring.position.y = -.002;
   floor.add(disc, ring);
   const silAll = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 });
-  const o = { box: null, cur: null, locked: false, raf: 0, t: 0, yaw: 0, vel: 0, drag: null, idle: 9, hopT: 9, hopK: 1, fh: 1, fw: 1 };
+  const o = { box: null, cur: null, locked: false, raf: 0, t: 0, yaw: 0, vel: 0, drag: null, idle: 9, hopT: 9, hopK: 1 };
   const cv = r.domElement; cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); o.drag = { x: e.clientX, x0: e.clientX, y0: e.clientY, t: performance.now() }; o.vel = 0; cv.classList.add('grabbing'); });
   cv.addEventListener('pointermove', e => { if (!o.drag) return; const dx = e.clientX - o.drag.x; o.drag.x = e.clientX; o.yaw += dx * .012; o.vel = dx * .012 * 60; o.idle = 0; });
@@ -298,14 +329,21 @@ function makeViewer() {
     if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8 && performance.now() - d.t < 350) { o.vel = 0; o.cur?.tap?.(); }
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // Framing (third pass): the scene says the room it can ever take, {yTop, r}; it is fitted between the top of the
+  // stage and its label, never cut at any turn. Album scenes share one scale per phone («ancho fijo», Mau), so the
+  // cat keeps its size from piece to piece.
+  const DIR = new THREE.Vector3(0, .42, 1).normalize(), C = DIR.z, S = DIR.y;
   function frame() {
     const w = o.box.clientWidth, h = o.box.clientHeight, pr = r.getPixelRatio();
     if (w && (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr))) r.setSize(w, h, false);
-    // Fit its height and width; the ground sits a third up the stage, over the label stuck at the bottom.
-    const a = w / Math.max(1, h), hh = Math.max(o.fh * .95 / 1.32 + .06, o.fw * 1.08 / a);
-    Object.assign(cam, { left: -hh * a, right: hh * a, top: hh, bottom: -hh });
-    const at = new THREE.Vector3(0, hh * .36, 0);
-    cam.position.copy(at).add(new THREE.Vector3(0, .42, 1).normalize().multiplyScalar(20)); cam.lookAt(at); cam.updateProjectionMatrix();
+    const info = o.box.querySelector('.sinfo'), pt = 10, pb = Math.max(pt + 40, (info ? info.offsetTop : h) - 10);
+    const { yTop, r: R } = o.cur.env, vTop = yTop * C + R * S, vBot = -R * S;
+    let k = Math.max((vTop - vBot) / (pb - pt), 2.08 * R / Math.max(1, w));
+    if (o.cur.fixed) k = Math.max(k, 5.15 / (pb - pt), 4.2 / Math.max(1, w));
+    const hh = k * h / 2, ww = k * w / 2, vC = vBot + k * (pb - h / 2);
+    Object.assign(cam, { left: -ww, right: ww, top: hh, bottom: -hh });
+    const at = new THREE.Vector3(0, vC / C, 0);
+    cam.position.copy(at).addScaledVector(DIR, 20); cam.lookAt(at); cam.updateProjectionMatrix();
   }
   let last = 0;
   function loop(now) {
@@ -313,7 +351,7 @@ function makeViewer() {
     const s = o.cur;
     if (!o.drag) {
       o.yaw += o.vel * dt; o.vel *= Math.exp(-dt * 4);
-      if (o.idle > 2.5) o.yaw += (s.sway + Math.sin(o.t * .5) * .3 - o.yaw) * (1 - Math.exp(-dt * 1.5));
+      if (o.idle > 2.5 && !calm()) o.yaw += (s.sway + Math.sin(o.t * .5) * .3 - o.yaw) * (1 - Math.exp(-dt * 1.5));
     }
     pivot.rotation.y = o.yaw;
     s.tick?.(o.t, dt, o.yaw);
@@ -328,8 +366,7 @@ function makeViewer() {
       if (o.cur) pivot.remove(o.cur.obj);
       o.cur = sc; o.locked = locked; pivot.add(sc.obj);
       o.yaw = sc.sway; o.vel = 0; o.idle = 9; o.t = 0;
-      o.fh = sc.frame.h; o.fw = sc.frame.w;
-      floor.scale.setScalar(o.fw * .92);
+      floor.scale.setScalar(sc.env.r * .88);
       cancelAnimationFrame(o.raf); last = 0; o.raf = requestAnimationFrame(loop);
     },
     hop(k = 1) { o.hopT = 0; o.hopK = k; },
