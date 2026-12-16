@@ -8,6 +8,10 @@ export const look = { fur: 'lila' };
    two tones with a clean cut, shadows in a cool colour (the ambient light), a brush-stroke edge
    between light and shadow, cast shadows cut the same way, a hard highlight on glossy bits,
    and a light band on the silhouette. Shared numbers live in CEL so the lab can tune them live. */
+// Close-up viewers (the album and its thumbnails) turn pieces all the way round, so faces sit right on the light's
+// edge, where the brush strokes flip every patch between light and shadow and look like dirt (Mau, 16 dic 2026).
+// They draw with a calm brush; the game keeps its own.
+export function calmBrush(draw, k = .12) { const b = CEL.uBrush.value; CEL.uBrush.value = k; try { draw(); } finally { CEL.uBrush.value = b; } }
 export const CEL = {
   uThr: { value: .02 }, uSoft: { value: .018 }, uBrush: { value: .55 }, uSunMax: { value: 2 },
   uRimT: { value: .7 }, uRim: { value: .45 }, uRimColor: { value: new THREE.Color(0xa9b8ff) },

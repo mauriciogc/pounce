@@ -4,7 +4,7 @@
 // drawing of their own edges (outline plus the folds between faces, so a box reads as a box); a locked accessory
 // is drawn as a shadow on the cat in full colour, so you can see what you'd earn.
 import * as THREE from 'three';
-import { look } from './look.js';
+import { look, calmBrush } from './look.js';
 import { Cat, REST } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE } from './vivas.js';
@@ -41,7 +41,7 @@ function shoot(obj, opts, ink) {
   if (!R) setup();
   scene.add(obj); frame(obj, opts);
   scene.overrideMaterial = ink ? normalM : null;
-  R.render(scene, cam);
+  calmBrush(() => R.render(scene, cam));
   scene.overrideMaterial = null; scene.remove(obj);
   return ink ? edges() : R.domElement.toDataURL('image/png');
 }

@@ -12,7 +12,7 @@
 // The 3D uses an orthographic camera like the game: the cel rim light floods whole faces with a perspective one
 // (that was the salmon box).
 import * as THREE from 'three';
-import { look } from './look.js';
+import { look, calmBrush } from './look.js';
 import { Cat, REST } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE, LIVE_NAMES } from './vivas.js';
@@ -391,7 +391,7 @@ function makeViewer() {
     if (s.cat) s.cat.root.position.y = o.hopT < .45 ? Math.sin(o.hopT / .45 * Math.PI) * .18 * o.hopK : 0;
     frame();
     scene.overrideMaterial = o.locked ? silAll : null;
-    r.render(scene, cam); o.raf = requestAnimationFrame(loop);
+    calmBrush(() => r.render(scene, cam)); o.raf = requestAnimationFrame(loop);
   }
   return {
     mount(box) { o.box = box; box.prepend(cv); },

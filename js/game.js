@@ -109,9 +109,10 @@ const INTRO = (() => {
 })(), INTRO_EVERY = 5;
 const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
 let pieceN = 0; // pieces made this game (the Lab can start further on)
-// One living piece every 7 or 8 plain ones, from those already in.
-const gapAfter = () => 7 + (Math.random() < .5 ? 1 : 0);
-let sinceLive = 0, liveGap = 7, lastLive = null, nextLive = null;
+// One living piece every 3 or 4 plain ones, from those already in (was 7 or 8; Mau, 16 dic 2026: the frágil and the
+// libro came out once a game at most, «debería de salir más seguido cuando se descubren»).
+const gapAfter = () => 3 + (Math.random() < .5 ? 1 : 0);
+let sinceLive = 0, liveGap = 3, lastLive = null, nextLive = null;
 const squish = p => { if (p.soft) p.sq = 0; };
 // Next piece: never the same kind twice in a row; the gap depends on both sizes and grows a little with the score.
 // The quick «Nuevo» note: in the Centro tag's place under the score (Mau: «que salga arriba… uno por uno»).
@@ -145,7 +146,10 @@ const SEEN = 'jump-seen', seenNow = new Set();
 let seenBefore = new Set(store.get(SEEN, ['caja']));
 function addKind(first) {
   const prev = kinds[kinds.length - 1];
-  const n = pieceN++, step = Math.floor(n / INTRO_EVERY), have = INTRO.slice(0, step + 1);
+  const n = pieceN++, step = Math.floor(n / INTRO_EVERY);
+  // What you have already discovered in earlier games is in the mix from the third piece on; only the ones you
+  // have never seen still wait their turn, one every INTRO_EVERY pieces.
+  const have = [...new Set([...INTRO.slice(0, step + 1), ...(!lab && n >= 2 ? INTRO.filter(k => seenBefore.has(k)) : [])])];
   const fresh = n > 0 && n % INTRO_EVERY === 0 && step < INTRO.length ? INTRO[step] : null;
   const pool = have.filter(k => !LIVE[k]);
   const live = lab?.piece ? [lab.piece] : have.filter(k => LIVE[k]);
@@ -158,7 +162,11 @@ function addKind(first) {
   } else {
   // Pick which living piece comes next, then wait its turn.
   if (nextLive && !live.includes(nextLive)) nextLive = null;
-  if (!nextLive && live.length) { const o = live.filter(k => live.length === 1 || k !== lastLive); nextLive = o[Math.floor(Math.random() * o.length)]; }
+  // The living piece you discovered last counts three times, so a fresh find comes back soon.
+  if (!nextLive && live.length) {
+    const o = live.filter(k => live.length === 1 || k !== lastLive), order = [...seenBefore].filter(k => LIVE[k]), newest = order[order.length - 1];
+    const bag = o.flatMap(k => k === newest ? [k, k, k] : [k]); nextLive = bag[Math.floor(Math.random() * bag.length)];
+  }
   const need = lab?.piece ? 1 : liveGap;
   if (prev && nextLive && sinceLive >= need) {
     kind = nextLive; nextLive = null;
@@ -500,7 +508,7 @@ function restart(quiet) {
   stage.classList.remove('ended');
   for (const p of plats) world.remove(p.g);
   plats = []; kinds = []; cur = 0; combo = 0; landed = 0; maxCombo = 0; centres = 0; startBest = best; gotNow = [];
-  runs.length = 0; for (const m of [...temps]) env.remove(m); sinceLive = 0; liveGap = 7; lastLive = nextLive = null; slide = glide = bounce = null;
+  runs.length = 0; for (const m of [...temps]) env.remove(m); sinceLive = 0; liveGap = 3; lastLive = nextLive = null; slide = glide = bounce = null;
   document.getElementById('hud').removeAttribute('aria-hidden');
   score = 0; pieceN = lab?.from ?? 0; seenNow.clear(); seenBefore = new Set(store.get(SEEN, ['caja'])); hideNote();
   for (let i = 0; i < 3; i++) pushPlat(false);
