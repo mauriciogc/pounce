@@ -21,6 +21,8 @@ import { COLORS, ACCS, wear } from './wardrobe.js';
 import { thumb, clearQueue } from './thumbs.js';
 
 const fmt = n => n.toLocaleString('es-MX');
+const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.' };
+const ACC_ABOUT = { gorrito: 'Tejido, con pompón.', lentes: 'Redondos, de armazón de tinta.', mono: 'Rosa, junto a la oreja.', mochila: 'En la espalda, para el mandado.', corona: 'De papel dorado.' };
 const ABOUT = {
   caja: 'La de siempre: firme y ancha.', maleta: 'Con ruedas y cierre; cae plano.', libros: 'Una pila de libros de lomo dorado.',
   cobijas: 'Dobladas a rayas; se hunde un poco al caer.', lavadora: 'Alta y cuadrada, con patas y cajón.', puff: 'Suave: se hunde al caer y rebota.',
@@ -35,12 +37,10 @@ const ABOUT = {
   'p:caja': 'Sentado en su caja, esperando.', 'p:siesta': 'Cabecea en el cojín.', 'p:estira': 'Se estira de puntitas.',
   'p:mariposa': 'Sigue a una mariposa con la mirada.', 'p:cola': 'Se asoma a ver su cola.',
 };
-const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.' };
-const ACC_ABOUT = { gorrito: 'Tejido, con pompón.', lentes: 'Redondos, de armazón de tinta.', mono: 'Rosa, junto a la oreja.', mochila: 'En la espalda, para el mandado.', corona: 'De papel dorado.' };
 // What the piece does when the cat lands on it, in the detail.
 const REACT = { puff: ['sink', .22], cobijas: ['sink', .13], almohada: ['sink', .3], gelatina: ['bounce'], hielo: ['slide'], charola: ['spin'], silla: ['spin'], globo: ['rise'], libro: ['toss'] };
 
-let el = null, mode = 'album', tab = 'piezas', gtab = 'color', G = null, viewer = null, detail = null, trying = null;
+let el = null, mode = 'album', tab = 'piezas', gtab = 'color', G = null, viewer = null, detail = null, trying = null, hintNow = false;
 
 // ctx: { best, centres, centresShown, intro, nameOf, won (Set), seen (Set), coat, acc, setCoat(id), setAcc(id),
 //        viewed (Set of 'piece:x' 'pose:x' 'coat:x' 'acc:x'), markViewed(id), onClose() }
@@ -65,7 +65,7 @@ function build() {
     if (b.classList.contains('back')) return back();
     if (b.dataset.tab) { tab = b.dataset.tab; draw(); return; }
     if (b.dataset.gtab) { if (gtab !== b.dataset.gtab) { gtab = b.dataset.gtab; trying = null; draw(); } return; }
-    if (b.dataset.item !== undefined) { detail = +b.dataset.item; draw(); enter(el.querySelector('.sbody')); return; }
+    if (b.dataset.item !== undefined) { detail = +b.dataset.item; hintNow = true; draw(); enter(el.querySelector('.sbody')); return; }
     if (b.dataset.step) return step(+b.dataset.step);
     if (b.dataset.coat) return pick('coat', b.dataset.coat);
     if (b.dataset.acc !== undefined) return pick('acc', b.dataset.acc || null);
@@ -76,8 +76,16 @@ function build() {
     if (detail !== null && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) step(e.key === 'ArrowRight' ? 1 : -1);
   });
 }
+// Locked prizes: far ones are a dashed place with their number; only the next one, or one within half again of
+// what you have, shows its picture, locked (Mau, 16 dic 2026). Same rule for poses, colours and accessories.
+const near = (have, need, first) => first || need <= Math.max(have, 1) * 1.5;
+const poseNear = id => { const p = POSES[id]; return G.best >= p.unlock || near(G.best, p.unlock, Object.values(POSES).find(x => G.best < x.unlock) === p); };
+// Only what can be opened: pieces you have seen, poses won or near.
+const open = i => tab === 'piezas' ? G.won.has(G.intro[i]) || G.seen.has(G.intro[i]) : poseNear(Object.keys(POSES)[i]);
 function step(d) {
-  const n = list().length; detail = (detail + d + n) % n; draw();
+  const n = list().length; let i = detail;
+  do i = (i + d + n) % n; while (!open(i) && i !== detail);
+  if (i === detail) return; detail = i; draw();
   if (!calm()) el.querySelector('#sstage canvas')?.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
   if (!calm()) el.querySelector('.sinfo')?.animate([{ opacity: 0, transform: `translateX(${d * 24}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
 }
@@ -112,16 +120,18 @@ function draw() {
   let html = `<nav class="stabs"><button type="button" data-tab="piezas" class="${tab === 'piezas' ? 'on' : ''}">Piezas <small>${nWon}/${G.intro.length}</small></button><button type="button" data-tab="poses" class="${tab === 'poses' ? 'on' : ''}">Poses <small>${nPoses}/${Object.keys(POSES).length}</small></button></nav>`;
   if (tab === 'piezas') {
     const next = G.intro.findIndex(k => !G.won.has(k) && !G.seen.has(k));
-    html += `<p class="slead">Cae en el centro de una pieza para pegarla en tu álbum.</p><div class="sgrid">${G.intro.map((k, i) => {
+    html += `<p class="slead">Cae en el centro de una pieza para pegarla en tu álbum.</p><div class="sgrid four">${G.intro.map((k, i) => {
       const won = G.won.has(k), seen = won || G.seen.has(k);
       if (won) return `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b>${isNew('piece:' + k) ? '<i class="ctg gold">Nueva</i>' : ''}</button>`;
       if (seen) return `<button type="button" class="scard seen" data-item="${i}" aria-label="${G.nameOf(k)}, sin ganar">${pic({ type: 'piece', kind: k }, false)}<b>${G.nameOf(k)}</b></button>`;
-      if (i === next) return `<button type="button" class="scard slot next" data-item="${i}" aria-label="Pieza ${i + 1}, la siguiente por descubrir">${pic({ type: 'piece', kind: k }, true)}<b>Sale pronto</b><i class="num">${i + 1}</i><i class="ctg gold">La siguiente</i></button>`;
-      return `<button type="button" class="scard slot" data-item="${i}" aria-label="Pieza ${i + 1}, por descubrir"><span class="pic big">${i + 1}</span><b>Por ver</b></button>`;
+      // Not seen yet: just a place in the album, it doesn't open (Mau, 16 dic 2026).
+      if (i === next) return `<div class="scard slot next" role="img" aria-label="Pieza ${i + 1}, la siguiente por descubrir">${pic({ type: 'piece', kind: k }, true)}<b>Sale pronto</b><i class="num">${i + 1}</i><i class="ctg gold">La siguiente</i></div>`;
+      return `<div class="scard slot" role="img" aria-label="Pieza ${i + 1}, por descubrir"><span class="pic big">${i + 1}</span><b>Por ver</b></div>`;
     }).join('')}</div>`;
   } else {
-    html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato.</p><div class="sgrid two">${Object.entries(POSES).map(([id, p], i) => {
+    html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato.</p><div class="sgrid four">${Object.entries(POSES).map(([id, p], i) => {
       const ok = G.best >= p.unlock;
+      if (!poseNear(id)) return `<div class="scard slot" role="img" aria-label="Pose con récord ${fmt(p.unlock)}"><span class="pic big">${fmt(p.unlock)}</span><b>de récord</b></div>`;
       return ok ? `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${isNew('pose:' + id) ? '<i class="ctg gold">Nueva</i>' : ''}</button>`
         : `<button type="button" class="scard seen" data-item="${i}">${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b><i class="ctg">récord ${fmt(p.unlock)}</i></button>`;
     }).join('')}</div>`;
@@ -135,24 +145,32 @@ function drawDetail(body) {
   let name, about, status, locked, stamp = '', id;
   if (tab === 'piezas') {
     const won = G.won.has(key), seen = won || G.seen.has(key); locked = !won; id = 'piece:' + key;
-    name = seen ? G.nameOf(key) : 'Por descubrir';
-    about = seen ? ABOUT[key] + (LIVE_NAMES[key] ? ' Es una pieza con vida.' : '') : `Sale a partir de la pieza ${fmt(detail * 5 + 1)} de una partida.`;
-    status = won ? '' : seen ? '<p class="sstat">Cae en su centro para ganarla.</p>' : '';
+    // How to win one is said once, above the grid; the label only says what the piece is (Mau, 16 dic 2026).
+    name = G.nameOf(key); about = ABOUT[key] + (LIVE_NAMES[key] ? ' Es una pieza con vida.' : ''); status = '';
   } else {
     const p = POSES[key], ok = G.best >= p.unlock; locked = !ok; id = 'pose:' + key;
     name = p.name; about = ABOUT['p:' + key];
-    status = ok ? '' : `<p class="sstat">Se gana con récord ${fmt(p.unlock)}. Llevas ${fmt(G.best)}.</p>${bar(G.best, p.unlock)}`;
+    status = ok ? '' : `<p class="sstat">Récord ${fmt(p.unlock)} · llevas ${fmt(G.best)}</p>${bar(G.best, p.unlock)}`;
   }
   if (!locked) { const fresh = isNew(id); stamp = `<span class="stamp${fresh ? ' fresh' : ''}">${fresh ? '¡Nueva!' : 'Ya es tuya'}</span>`; G.markViewed(id); }
-  const hint = tab === 'piezas' ? 'Toca para que salte otra vez · arrastra para girar' : 'Arrastra para girar';
-  body.innerHTML = `<div class="stage" id="sstage">
-      <div class="sinfo">${stamp}<h3>${name}</h3><p>${about}</p>${status}<small class="shint">${hint}</small></div></div>
+  // How to play with it: a small chip on top of the stage that goes away by itself, only when you open one
+  // from the grid, not on every Siguiente (Mau, 16 dic 2026: «fuera de ahí, discreto, como chip temporal»).
+  const hint = hintNow ? `<span class="shint" aria-hidden="true">${tab === 'piezas' ? 'Toca: salta otra vez · Arrastra: gira' : 'Arrastra para girar'}</span>` : '';
+  hintNow = false;
+  body.innerHTML = `<div class="stage" id="sstage">${hint}
+      <div class="sinfo corner">${stamp}<h3>${name}</h3><p>${about}</p>${status}</div></div>
     <nav class="snext"><button type="button" data-step="-1">Anterior</button><span>${detail + 1} de ${n}</span><button type="button" data-step="1">Siguiente</button></nav>`;
   const st = body.querySelector('#sstage');
   view(st).show(tab === 'piezas' ? pieceScene(key, locked) : poseScene(key), locked && tab === 'poses');
   const s = st.querySelector('.stamp.fresh');
-  if (s && !calm()) s.animate([{ transform: 'rotate(8deg) scale(1.9)', opacity: 0 }, { transform: 'rotate(8deg) scale(.92)', opacity: 1, offset: .55 }, { transform: 'rotate(8deg) scale(1)' }], { duration: 380, delay: tab === 'piezas' ? 1350 : 300, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
+  if (s && !calm()) s.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 380, delay: tab === 'piezas' ? 1350 : 300, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
   swipe(st.querySelector('.sinfo'));
+  const h = st.querySelector('.shint');
+  if (h) {
+    const out = () => { if (!h.isConnected || h.dataset.out) return; h.dataset.out = 1; h.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, -6px)' }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => h.remove(); };
+    if (!calm()) h.animate([{ opacity: 0, transform: 'translate(-50%, -8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 260, delay: 500, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
+    setTimeout(out, 3800); st.querySelector('canvas')?.addEventListener('pointerdown', out, { once: true });
+  }
 }
 // Swipe the label sideways to go to the next or the previous one.
 function swipe(node) {
@@ -169,24 +187,33 @@ function drawCat(body) {
   let info;
   if (trying) {
     const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = 'acc' in trying && ACCS.find(x => x.id === trying.acc);
-    info = c ? `<small class="sput try">Probando: así te verías</small><h3>${c.name}</h3><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
-      : `<small class="sput try">Probando: así te verías</small><h3>${a.name}</h3><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
+    info = c ? `<small class="sput try">Bloqueado</small><h3>${c.name}</h3><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
+      : `<small class="sput try">Bloqueado · así te verías</small><h3>${a.name}</h3><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
   } else {
-    const put = `<small class="sput">Puesto: ${cw.name}${aw ? ` + ${aw.name.toLowerCase()}` : ''}</small>`;
+    const put = `<small class="sput">Puesto</small>`;
+    // A small sticker in the corner, so the cat gets the stage (Mau, 16 dic 2026: «la ficha pequeña en una orilla»).
     info = put + (gtab === 'color' ? `<h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>` : aw ? `<h3>${aw.name}</h3><p>${ACC_ABOUT[aw.id]}</p>` : `<h3>Sin accesorio</h3><p>La bufanda se queda siempre.</p>`);
   }
+  // Far ones are a dashed place with what they need; only the next one, or one within half again of what you have,
+  // shows its picture and can be tried on (Mau, 16 dic 2026: «bloquea los que le falte mucho con su número»).
+  const far = (need, unit, i) => `<div class="scard slot" role="img" aria-label="Se gana con ${fmt(need)} ${unit}"><span class="pic big">${fmt(need)}</span><b>${unit === 'centros' ? 'centros' : 'de récord'}</b></div>`;
+  const nextC = COLORS.find(c => G.best < c.need), nextA = ACCS.find(a => G.centres < a.need);
   const cells = gtab === 'color'
     ? COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
+        if (!ok && !near(G.best, c.need, c === nextC)) return far(c.need, 'récord');
         return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(c.need)}</i>`}</button>`; }).join('')
     : [{ id: '', name: 'Ninguno', need: 0 }, ...ACCS].map(a => { const ok = G.centres >= a.need, on = (G.acc || '') === a.id, tr = trying && 'acc' in trying && trying.acc === a.id, nw = ok && a.id && isNew('acc:' + a.id);
+        if (!ok && !near(G.centres, a.need, a === nextA)) return far(a.need, 'centros');
         return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id || null, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(a.need)}</i>`}</button>`; }).join('');
   for (const c of COLORS) if (gtab === 'color' && G.best >= c.need) G.markViewed('coat:' + c.id);
   for (const a of ACCS) if (gtab === 'acc' && G.centres >= a.need) G.markViewed('acc:' + a.id);
-  body.innerHTML = `<div class="stage" id="sstage"><div class="sinfo">${info}</div></div>
+  body.innerHTML = `<div class="stage" id="sstage"><div class="sinfo corner">${info}</div></div>
     <nav class="stabs"><button type="button" data-gtab="color" class="${gtab === 'color' ? 'on' : ''}">Color</button><button type="button" data-gtab="acc" class="${gtab === 'acc' ? 'on' : ''}">Accesorio</button></nav>
     <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
     <div class="sgrid four">${cells}</div></div>`;
-  view(body.querySelector('#sstage')).show(catScene(coat, acc), false);
+  // Trying on a locked colour: the cat is a lilac silhouette, like a locked pose; a locked accessory is tried on in
+  // colour, so you see how it looks (Mau, 16 dic 2026).
+  view(body.querySelector('#sstage')).show(catScene(coat, acc), !!trying?.coat);
 }
 function pick(kind, id) {
   const it = kind === 'coat' ? COLORS.find(x => x.id === id) : id ? ACCS.find(x => x.id === id) : { need: 0 };
@@ -336,11 +363,17 @@ function makeViewer() {
   function frame() {
     const w = o.box.clientWidth, h = o.box.clientHeight, pr = r.getPixelRatio();
     if (w && (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr))) r.setSize(w, h, false);
-    const info = o.box.querySelector('.sinfo'), pt = 10, pb = Math.max(pt + 40, (info ? info.offsetTop : h) - 10);
+    const info = o.box.querySelector('.sinfo:not(.corner)');
+    // The corner sticker may cover a bit of the scene: that is the point of a sticker (Mau, 16 dic 2026).
+    const pt = 10, pb = Math.max(pt + 40, (info ? info.offsetTop : h) - 10);
     const { yTop, r: R } = o.cur.env, vTop = yTop * C + R * S, vBot = -R * S;
-    let k = Math.max((vTop - vBot) / (pb - pt), 2.08 * R / Math.max(1, w));
-    if (o.cur.fixed) k = Math.max(k, 5.15 / (pb - pt), 4.2 / Math.max(1, w));
-    const hh = k * h / 2, ww = k * w / 2, vC = vBot + k * (pb - h / 2);
+    // Album scenes may let the edge of the floor disc go past the sides (the cat never reaches it): closer, bigger cat.
+    let k = Math.max((vTop - vBot) / (pb - pt), (o.cur.fixed ? 1.75 : 2.08) * R / Math.max(1, w));
+    // One size for most pieces, bigger cat (Mau, 16 dic 2026); only the tall or wide ones get their own, smaller fit.
+    if (o.cur.fixed) k = Math.max(k, 3.6 / (pb - pt), 2.2 / Math.max(1, w));
+    // Room to spare (tall phones, low pieces): the scene sits in the middle of it, not on the floor of the stage.
+    const spare = Math.max(0, (pb - pt) - (vTop - vBot) / k) / 2;
+    const hh = k * h / 2, ww = k * w / 2, vC = vBot + k * (pb - spare - h / 2);
     Object.assign(cam, { left: -ww, right: ww, top: hh, bottom: -hh });
     const at = new THREE.Vector3(0, vC / C, 0);
     cam.position.copy(at).addScaledVector(DIR, 20); cam.lookAt(at); cam.updateProjectionMatrix();

@@ -47,9 +47,13 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .over .best { display: inline-block; margin-top: 12px; font-weight: 800; font-size: 17px; padding: 2px 14px; border-radius: 11px; border: 2px solid var(--ink); background: #ecebfb; }
 .over .best:empty { display: none; }
 .over .best.rec { background: var(--gold); box-shadow: 0 3px 0 var(--ink); rotate: -2deg; }
-.over .stat { margin: 10px 0 0; font-weight: 700; font-size: 16px; color: #5a5080; }
+/* The fact of the game as a small sticker: «Combo» small, the number big (Mau: «muy soso ese x2»). */
+.over .stat { display: flex; justify-content: center; margin: 12px 0 0; }
 .over .stat:empty { display: none; }
-.over .stat strong { color: var(--ink); font-weight: 800; }
+.over .stat .stk { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 14px 1px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 0 3px 0 var(--ink); rotate: -3deg; font-weight: 800; font-size: 16px; line-height: 1.2; color: #5a5080; }
+.over .stat .stk strong { font-size: 28px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.over .stat .stk.combo { background: var(--gold); color: var(--ink); }
+.over .stat .stk.combo strong { color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 /* Main action: a lilac sticker button like the cat; it shows up once a tap can start the next game. */
 .over .again { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; margin-top: 18px; border: 3px solid var(--ink); border-radius: 18px; background: #a9a6ee; color: var(--ink); font: 800 21px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 5px 0 var(--ink); cursor: pointer; opacity: 0; transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
 .over .again svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -135,6 +139,7 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 /* «Al álbum»: a piece won with a Centro (lilac, like its chip on the end card). */
 .nuevo.got .nt { background: #cbbdff; }
 /* Cover: the album button under Jugar. */
+.cover .cbtns[hidden] { display: none; }
 .cover .cbtns { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 9% - 58px); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
 .cover .albumBtn { pointer-events: auto; min-height: 42px; padding: 0 22px; border: 3px solid var(--ink); border-radius: 15px; background: #fff; color: var(--ink); font: 800 19px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 4px 0 var(--ink); cursor: pointer; transition: transform .5s cubic-bezier(.5, 0, .75, 0), opacity .4s ease .1s; }
 .cover .albumBtn:active { transform: translateY(4px); box-shadow: 0 0 0 var(--ink); }
@@ -161,7 +166,7 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .sbody.fill { display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
 .screen .sbody.fill .stage { flex: 1; min-height: 0; }
 .screen.gato .sbody.fill { padding-bottom: 0; }
-.screen.gato .sbody.fill .stage { flex: none; height: min(46vh, 400px); }
+.screen.gato .sbody.fill .stage { flex: none; height: min(44vh, 390px); }
 .screen .sscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -6px -14px 0; padding: 0 14px calc(env(safe-area-inset-bottom) + 18px); }
 .screen .stabs { display: flex; gap: 8px; }
 .screen .stabs button { flex: 1; min-height: 44px; border: 3px solid var(--ink); border-radius: 15px; background: #fff; font-weight: 800; font-size: 18px; line-height: 1; box-shadow: 0 4px 0 var(--ink); }
@@ -170,7 +175,13 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .slead { margin: 12px 2px 12px; font-weight: 700; font-size: 15px; text-wrap: pretty; }
 .screen .sgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
 .screen .sgrid.two { grid-template-columns: repeat(2, 1fr); }
-.screen .sgrid.four { grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+/* Tu gato's grid: five small cards, so the chosen cat above is always the big one (Mau, 16 dic 2026). */
+.screen .sgrid.four { grid-template-columns: repeat(4, 1fr); gap: 14px 8px; }
+.screen .sgrid.four .scard { border-width: 2.5px; border-radius: 13px; box-shadow: 0 3px 0 var(--ink); padding: 2px 2px 4px; }
+.screen .sgrid.four .scard.seen { box-shadow: 0 3px 0 #b7b2d6; }
+.screen .sgrid.four .scard .pic { border-radius: 9px; }
+.screen .sgrid.four .scard .ctg { font-size: 10px; padding: 3px 5px; top: -8px; }
+.screen .sgrid.four .scard .ctg.gold, .screen .sgrid.four .scard .ctg.dash { padding: 1px 4px; }
 /* Cards: won = a pasted sticker (white, ink, a little crooked); seen = faded paper; slot = an empty dashed place. */
 .screen .scard { position: relative; display: flex; flex-direction: column; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 4px 4px 7px; rotate: var(--tilt, 0deg); transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
 .screen .scard .pic { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; }
@@ -184,28 +195,40 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .scard.seen img { filter: grayscale(1) contrast(.6) brightness(1.2); opacity: .85; }
 .screen .scard.slot { background: rgba(255, 255, 255, .2); border: 2.5px dashed rgba(42, 33, 80, .3); box-shadow: none; color: rgba(42, 33, 80, .6); }
 .screen .scard.slot .pic.big { display: grid; place-items: center; font-weight: 800; font-size: 28px; color: rgba(42, 33, 80, .35); }
+.screen .four .scard.next .num { display: none; }
+.screen .four .scard.slot .pic.big { font-size: 19px; font-variant-numeric: tabular-nums; }
 .screen .scard.slot.next { border: 3px dashed var(--ink); background: #fff8dc; color: var(--ink); }
 .screen .scard.on { background: var(--gold); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); color: var(--ink); }
 .screen .scard.trying { border-style: dashed; border-color: var(--ink); background: #fff8dc; box-shadow: none; color: var(--ink); }
-.screen .scard.trying img { opacity: 1; filter: none; }
 /* Little tags on the cards: ink for what it needs, gold for new, dashed for trying on. */
 .screen .scard .ctg { position: absolute; top: -9px; left: 50%; translate: -50% 0; rotate: -3deg; font-style: normal; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 9px; background: var(--ink); color: #fff; }
 .screen .scard .ctg.gold { background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 2px 7px; }
 .screen .scard .ctg.dash { background: #fff; color: var(--ink); border: 2px dashed var(--ink); padding: 2px 7px; }
 .screen .scard .num { position: absolute; top: 6px; left: 9px; font-style: normal; font-weight: 800; font-size: 13px; color: #8a82bd; }
-.screen .four .scard b { font-size: 13px; }
+.screen .four .scard b { font-size: 11px; }
 /* The 3D stage: drag to turn (the grab hand only here); the label is stuck on its bottom. */
 .screen .stage { position: relative; height: min(44vh, 380px); margin: 0 -14px; }
 .screen .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; }
 .screen .stage canvas.grabbing { cursor: grabbing; }
 .screen .sinfo { position: absolute; left: 14px; right: 14px; bottom: 0; background: #fff; border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 4px 0 var(--ink); padding: 10px 14px 12px; touch-action: pan-y; }
-.screen.gato .sinfo { height: 112px; overflow: hidden; }
+/* Tu gato: the label is a small sticker in the top corner; the cat takes the stage. */
+/* Every detail (pieces, poses, Tu gato): the label is a small sticker in the top right corner; the 3D takes the stage
+   (Mau, 16 dic 2026: «en todas es arriba lado derecho»). */
+.screen .sinfo.corner { left: auto; right: 14px; top: 6px; bottom: auto; width: min(62%, 250px); padding: 5px 11px 8px; border-radius: 14px; box-shadow: 0 3px 0 var(--ink); rotate: 2deg; z-index: 1; }
+.screen.gato .sinfo.corner { pointer-events: none; }
+.screen .sinfo.corner .stamp { position: static; display: inline-block; margin: 0 0 2px -2px; rotate: -3deg; padding: 0 7px; border-radius: 8px; border-width: 2px; font-size: 12px; line-height: 1.35; white-space: nowrap; box-shadow: none; }
+.screen .sinfo.corner p { margin-top: 2px; font-size: 13px; line-height: 1.3; }
+.screen .sinfo.corner .sput { font-size: 11px; margin: 0; line-height: 1.2; }
+.screen .sinfo.corner h3 { font-size: 17px; }
+.screen .sinfo.corner .sstat { font-size: 12px; margin-top: 1px; }
+.screen .sinfo.corner .sbar { height: 9px; margin-top: 4px; }
 .screen .sinfo .sput { display: block; font-weight: 800; font-size: 13px; color: #6f6896; margin-bottom: 1px; }
 .screen .sinfo .sput.try { color: var(--ink); }
 .screen .sinfo h3 { margin: 0; font-size: 24px; line-height: 1.1; font-weight: 800; }
 .screen .sinfo p { margin: 4px 0 0; font-weight: 600; font-size: 15px; color: #4a4170; }
 .screen .sinfo .sstat { color: var(--ink); font-weight: 800; }
-.screen .sinfo .shint { display: block; margin-top: 6px; font-weight: 700; font-size: 13px; color: #6f6896; }
+/* How to play with the piece: a quiet chip on top of the stage, gone after a few seconds. */
+.screen .stage .shint { position: absolute; bottom: 8px; left: 50%; transform: translate(-50%, 0); z-index: 2; pointer-events: none; white-space: nowrap; font-weight: 700; font-size: 12.5px; line-height: 1; padding: 6px 11px; border-radius: 99px; background: rgba(42, 33, 80, .78); color: #fff; }
 .screen .sbar { height: 12px; margin-top: 8px; border-radius: 8px; border: 2px solid var(--ink); background: #eef0f6; overflow: hidden; }
 .screen .sbar i { display: block; height: 100%; border-radius: 0 6px 6px 0; background: #a9a6ee; }
 /* «Ya es tuya» / «¡Nueva!»: a gold stamp on the stage. */

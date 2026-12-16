@@ -18,6 +18,8 @@ const stage = document.getElementById('game');
 const scoreEl = document.getElementById('score'), bestEl = document.getElementById('best'), comboEl = document.getElementById('combo');
 const hint = document.getElementById('hint'), muteBtn = document.getElementById('mute');
 let best = store.get('jump-best', 0), startBest = best;
+// Played at least once: until then the cover has only Jugar, no Álbum or Tu gato (Mau, 16 dic 2026).
+const PLAYED = 'jump-played';
 // Test mode (see the Lab corner below): { piece, from }. While it is on, records are not saved.
 let lab = null;
 // The cover (Mau, 15 dic 2026): the game opens on the first piece, close, with the cat in a pose won with the record
@@ -353,7 +355,9 @@ function showOver() {
   ob.innerHTML = lab ? 'Prueba' : first ? 'Tu primer récord' : rec ? `Nuevo récord <small>antes ${fmt(startBest)}</small>` : tie ? '¡Empataste tu récord!' : '';
   ob.classList.toggle('rec', rec); ob.classList.toggle('soft', first || tie); card.classList.toggle('rec', rec);
   // One fact about this run, never a reproach.
-  document.getElementById('overStat').innerHTML = maxCombo > 1 ? `Combo <strong>x${maxCombo}</strong>` : centres ? `<strong>${centres}</strong> ${centres === 1 ? 'centro' : 'centros'} en esta partida` : '';
+  const stat = document.getElementById('overStat');
+  stat.innerHTML = maxCombo > 1 ? `<span class="stk combo">Combo <strong>x${maxCombo}</strong></span>` : centres ? `<span class="stk"><strong>${centres}</strong> ${centres === 1 ? 'centro' : 'centros'} en esta partida</span>` : '';
+  if (!lab && !store.get(PLAYED, 0)) store.set(PLAYED, 1);
   const { chips: won, next } = wonThisGame(), wonEl = document.getElementById('overWon'), wl = wonEl.querySelector('.wl');
   wonEl.hidden = !won.length && !next; wonEl.classList.toggle('next', !won.length);
   wonEl.querySelector('small').textContent = won.length ? 'Ganaste' : '';
@@ -377,6 +381,7 @@ function showOver() {
   const t0 = performance.now(), dur = still || score === 0 ? 0 : 420;
   const tick = now => { const u = dur ? Math.min(1, (now - t0) / dur) : 1; scoreOut.textContent = fmt(Math.round(score * (1 - (1 - u) ** 3))); if (u < 1) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
+  if (stat.innerHTML && !still) stat.firstChild.animate([{ opacity: 0, transform: 'scale(.6) rotate(6deg)' }, { opacity: 1, transform: 'scale(1.12)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 340, delay: dur * .8 + 120, easing: 'ease-out', fill: 'backwards' });
   if (ob.innerHTML) ob.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.06)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 300, delay: dur * .8, easing: 'ease-out', fill: 'backwards' });
   // What this game won pops in, one sticker after another; the next prize just slides in.
   if (!wonEl.hidden) {
@@ -828,6 +833,7 @@ function drawTags() {
   const aNew = !all && fresh.some(id => id.startsWith('piece:') || id.startsWith('pose:')), cNew = !all && fresh.some(id => id.startsWith('coat:') || id.startsWith('acc:'));
   albumBtn.innerHTML = `Álbum <span class="ctag${aNew ? ' gold' : ''}">${aNew ? 'Nuevo' : `${n}/${INTRO.length}`}</span>`;
   catBtn.innerHTML = `Tu gato${cNew ? ' <span class="ctag gold">Nuevo</span>' : ''}`;
+  albumBtn.parentElement.hidden = !(devOn || store.get(PLAYED, 0) || best > 0 || totalCentres() > 0);
 }
 drawTags();
 function openSheet(mode, from) {
