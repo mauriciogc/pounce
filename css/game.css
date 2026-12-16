@@ -1,0 +1,187 @@
+@font-face { font-family: 'Baloo 2'; src: url('../fonts/baloo2.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd6d6; overscroll-behavior: none; }
+body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#game { position: fixed; inset: 0; touch-action: none; cursor: pointer; }
+/* With the end card up, only the buttons show the hand (Mau). */
+#game.ended, #game.ended .over { cursor: default; }
+#game > canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; opacity: 0; transition: opacity .5s; }
+.ready #game > canvas { opacity: 1; }
+.vig { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(30, 50, 90, .2)); }
+
+:root { --ink: #2a2150; --gold: #ffd76a; --ease-out: cubic-bezier(.23, 1, .32, 1); }
+
+/* Score: white with the same dark ink outline as the cel pieces, so it reads on any floor. */
+.hud { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 18px); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.hud b { display: block; font-size: clamp(58px, 16vw, 84px); line-height: .95; font-weight: 800; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); transition: color .25s ease; }
+.hud b.bump { animation: bump .22s var(--ease-out); }
+.hud b.gold { color: #fff1c2; }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.hud small { display: block; font-weight: 700; font-size: 16px; letter-spacing: .02em; color: var(--ink); opacity: .82; min-height: 1.4em; margin-top: 2px; }
+
+/* Centre tag: a little cel sticker — white card, ink outline, hard ink shadow, gold multiplier chip, two sparks. */
+.tag { position: relative; display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 3px 16px 4px; border-radius: 14px; background: #fff; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); font-weight: 800; font-size: 20px; line-height: 1.15; opacity: 0; transform-origin: 50% 0; }
+.tag em { font-style: normal; font-size: 17px; padding: 0 8px; border-radius: 8px; background: #7fdc9c; border: 2px solid var(--ink); line-height: 1.2; }
+.tag em:empty { display: none; }
+.tag i { position: absolute; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: var(--gold); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.tag i.l { left: -22px; } .tag i.r { right: -22px; }
+/* The record: same sticker in gold, once per game, with a shine sweeping across. */
+.hud small.rec { opacity: 1; display: inline-block; position: relative; overflow: hidden; padding: 0 12px; border-radius: 10px; background: var(--gold); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font-weight: 800; }
+.hud small.rec::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .85) 50%, transparent 65%); transform: translateX(-100%); animation: shine 1.1s .15s var(--ease-out) forwards; }
+@keyframes shine { to { transform: translateX(100%); } }
+
+/* End card: the same cel sticker, centred over a soft ink veil; the top score steps aside while it shows. */
+.hud b, .hud small { transition: opacity .2s ease; }
+.ended .hud b, .ended .hud small, .ended .tag { opacity: 0 !important; }
+.over { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 24px; background: rgba(42, 33, 80, .2); }
+.over[hidden] { display: none; }
+.over .sheet { position: relative; padding-top: 92px; }
+/* The cat, drawn from its own 3D model, peeks over the top edge: dazed, or arms up on a record. */
+.over .peek { position: absolute; left: 50%; top: 0; width: 160px; height: 160px; translate: -50% 0; z-index: 0;
+  filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 4px 0 var(--ink)); }
+.over .card { position: relative; z-index: 1; width: min(80vw, 300px); text-align: center; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 28px; box-shadow: 0 8px 0 var(--ink); padding: 18px 22px 22px; }
+/* The number: mint fill like the floor, gold on a record; its size follows the digits so long scores fit. */
+.over b { display: block; font-size: var(--fs, 96px); line-height: .9; font-weight: 800; font-variant-numeric: tabular-nums; color: #9fd6d6; -webkit-text-stroke: calc(var(--fs, 96px) * .094) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(var(--fs, 96px) * .06) 0 var(--ink); white-space: nowrap; }
+.over .card.rec b { color: var(--gold); }
+.over .unit { display: block; font-weight: 700; font-size: 18px; color: #5a5080; margin-top: 4px; }
+.over .best { display: inline-block; margin-top: 12px; font-weight: 800; font-size: 17px; padding: 2px 14px; border-radius: 11px; border: 2px solid var(--ink); background: #ecebfb; }
+.over .best:empty { display: none; }
+.over .best.rec { background: var(--gold); box-shadow: 0 3px 0 var(--ink); rotate: -2deg; }
+.over .stat { margin: 10px 0 0; font-weight: 700; font-size: 16px; color: #5a5080; }
+.over .stat:empty { display: none; }
+.over .stat strong { color: var(--ink); font-weight: 800; }
+/* Main action: a lilac sticker button like the cat; it shows up once a tap can start the next game. */
+.over .again { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; margin-top: 18px; border: 3px solid var(--ink); border-radius: 18px; background: #a9a6ee; color: var(--ink); font: 800 21px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 5px 0 var(--ink); cursor: pointer; opacity: 0; transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
+.over .again svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.over .again:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.over .again:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .over .again:hover { background: #b6b3f3; } }
+/* The cover (js/cover.js): logo with ink outline, the best score and a big lilac Jugar; the HUD and the hint wait. */
+.covering .hud, .covering .hint { opacity: 0 !important; }
+.hud, .hint { transition: opacity .35s ease; }
+.cover { position: absolute; inset: 0; z-index: 4; pointer-events: none; color: var(--ink); }
+.cover[hidden] { display: none; }
+.cover .logo { position: absolute; top: calc(env(safe-area-inset-top) + 8%); left: 0; right: 0; margin: 0; text-align: center; font-weight: 800; font-size: clamp(60px, 18vw, 92px); line-height: .9; color: #fff; -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink); rotate: -4deg; }
+.cover .logo small { display: block; font-size: 18px; -webkit-text-stroke: 0; text-shadow: none; color: var(--ink); letter-spacing: .02em; rotate: 4deg; margin-top: 8px; opacity: .85; }
+.cover .cbest { position: absolute; top: calc(env(safe-area-inset-top) + 8% + clamp(60px, 18vw, 92px) + 50px); left: 50%; translate: -50% 0; font-weight: 800; font-size: 16px; padding: 1px 14px; border-radius: 11px; border: 2px solid var(--ink); background: #ecebfb; box-shadow: 0 3px 0 var(--ink); white-space: nowrap; }
+.cover .cbest:empty { display: none; }
+.cover .play { pointer-events: auto; position: absolute; bottom: calc(env(safe-area-inset-bottom) + 9%); left: 50%; translate: -50% 0; width: min(64vw, 280px); min-height: 62px; border: 3px solid var(--ink); border-radius: 20px; background: #a9a6ee; color: var(--ink); font: 800 28px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 6px 0 var(--ink); cursor: pointer; transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
+.cover .play:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
+.cover .play:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .cover .play:hover { background: #b6b3f3; } }
+.cover .logo, .cover .cbest, .cover .play { transition: transform .5s cubic-bezier(.5, 0, .75, 0), opacity .4s ease .1s; }
+.cover.out .logo, .cover.out .cbest { transform: translateY(-260px); opacity: 0; }
+.cover.out .play { transform: translateY(200px); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .cover.out .logo, .cover.out .cbest, .cover.out .play { transform: none; } }
+.zz { position: absolute; z-index: 3; pointer-events: none; font-weight: 800; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; opacity: 0; }
+/* Test mode (as in pipo): the Lab corner, bottom left, and the red «Prueba» tag in place of «Mejor». */
+.dev-bar { position: absolute; z-index: 7; left: calc(14px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.dev-bar button { width: 52px; height: 52px; border: 2.5px solid var(--ink); border-radius: 50%; background: #fff; color: var(--ink); font: 800 17px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 3px 0 var(--ink); cursor: pointer; padding: 0; }
+.dev-bar button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.dev-bar button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.dev-bar button.x { width: 34px; height: 34px; font-size: 20px; }
+.dev-bar button[data-k="dev"] { font-size: 24px; background: #f29a9a; }
+.dev-bar.off button[data-k="dev"] { background: #9fd9a6; }
+.dev-bar button[data-k="lab"] { background: #a9a6ee; }
+.dev-bar.off button[data-k="lab"] { background: #e6e4f2; color: #8a84a8; }
+.dev-bar button.on, .dev-bar button[data-k="lab"].on { background: var(--gold); }
+.hud small.dev { opacity: 1; display: inline-block; padding: 0 12px; border-radius: 10px; background: #f29a9a; color: var(--ink); border: 2px solid var(--ink); font-weight: 800; box-shadow: 0 3px 0 var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.mute { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top) + 14px); right: calc(env(safe-area-inset-right) + 14px); width: 46px; height: 46px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .85); box-shadow: 0 3px 0 rgba(42, 33, 80, .15); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.mute:active { transform: scale(.92); }
+.mute:focus-visible { outline: 3px solid #2a2150; outline-offset: 2px; }
+.mute svg { width: 24px; height: 24px; fill: none; stroke: #2a2150; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mute .spk { fill: #2a2150; }
+.mute .x { display: none; }
+.mute.off .wave { display: none; }
+.mute.off .x { display: inline; }
+
+.hint { position: absolute; z-index: 2; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); translate: -50% 0; background: rgba(42, 33, 80, .82); padding: 9px 20px; border-radius: 999px; font-weight: 700; font-size: 17px; white-space: nowrap; pointer-events: none; transition: opacity .4s, transform .4s; animation: breathe 2.2s ease-in-out infinite; }
+.hint.gone { opacity: 0; transform: translateY(10px); animation: none; }
+@keyframes breathe { 50% { transform: scale(1.04); } }
+
+/* Points over the cat: outlined like the score, they rise and fade. Gold and larger for the centre. */
+.pop { position: absolute; z-index: 2; font-weight: 800; font-size: 30px; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); pointer-events: none; translate: -50% -100%; will-change: transform, opacity; }
+.pop.big { font-size: 44px; color: var(--gold); }
+.pop.small { font-size: 22px; -webkit-text-stroke-width: 5px; }
+
+@media (prefers-reduced-motion: reduce) { .hud b.bump, .hint, .hud small.rec::after { animation: none; } }
+
+/* Lo que ganaste: gold tilted chips under the run's fact. */
+.over .won { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.over .won[hidden] { display: none; }
+.over .won small { font-weight: 800; font-size: 14px; color: #5a5080; }
+.over .won .wl { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.over .won .wl span { font-weight: 800; font-size: 16px; padding: 1px 12px; border-radius: 11px; border: 2px solid var(--ink); background: var(--gold); box-shadow: 0 3px 0 var(--ink); rotate: -2deg; }
+.over .won .wl span:nth-child(2n) { rotate: 2deg; }
+.over .won .wl span.pose { background: #ffb3cf; } /* poses pink; pieces gold like the «Nuevo» note */
+/* «Nuevo»: a quick note when a new kind of piece joins, in the Centro tag's place and after it, one at a time. */
+.nuevo { position: absolute; left: 50%; top: 0; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 3px 16px 4px 8px; border-radius: 14px; border: 2.5px solid var(--ink); background: #fff; box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-weight: 800; font-size: 20px; line-height: 1.15; white-space: nowrap; pointer-events: none; opacity: 0; transform-origin: 50% 0; }
+.nuevo .nt { font-size: 15px; padding: 0 8px; border-radius: 9px; border: 2px solid var(--ink); background: var(--gold); rotate: -6deg; }
+.ended .nuevo, .covering .nuevo { visibility: hidden; }
+
+/* End card: Inicio (white, to the cover and the album) beside Jugar otra vez. */
+.over .btns { display: flex; gap: 10px; margin-top: 18px; }
+.over .btns .again { margin-top: 0; flex: 1; }
+.over .home { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 74px; min-height: 54px; border: 3px solid var(--ink); border-radius: 18px; background: #fff; color: var(--ink); font: 800 14px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 5px 0 var(--ink); cursor: pointer; opacity: 0; transition: transform .12s var(--ease-out), box-shadow .12s var(--ease-out); }
+.over .home svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.over .home:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.over .home:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .over .home:hover { background: #f4f3ff; } }
+.over .won.next small { font-weight: 700; font-size: 15px; }
+.over .won .wl span.piece { background: #cbbdff; }
+.over .won .wl span.color { background: #ffc99a; }
+.over .won .wl span.acc { background: #a9dcff; }
+/* «Al álbum»: a piece won with a Centro (lilac, like its chip on the end card). */
+.nuevo.album .nt { background: #cbbdff; }
+/* Cover: the album button under Jugar. */
+.cover .cbtns { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 9% - 58px); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
+.cover .albumBtn { pointer-events: auto; min-height: 42px; padding: 0 22px; border: 3px solid var(--ink); border-radius: 15px; background: #fff; color: var(--ink); font: 800 19px/1 'Baloo 2', system-ui, sans-serif; box-shadow: 0 4px 0 var(--ink); cursor: pointer; transition: transform .5s cubic-bezier(.5, 0, .75, 0), opacity .4s ease .1s; }
+.cover .albumBtn:active { transform: translateY(4px); box-shadow: 0 0 0 var(--ink); }
+.cover .albumBtn:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.cover .play { bottom: calc(env(safe-area-inset-bottom) + 9% + 20px); }
+.cover.out .albumBtn { transform: translateY(200px); opacity: 0; }
+.cover.out .cbtns { pointer-events: none; }
+.cover.browsing .logo, .cover.browsing .cbest, .cover.browsing .play, .cover.browsing .albumBtn { opacity: 0; pointer-events: none; }
+
+/* The album: a sheet from the bottom in the game's look; the cat stays in view above it. */
+.album { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; padding: 0 10px calc(env(safe-area-inset-bottom) + 10px); }
+.album[hidden] { display: none; }
+.album .asheet { width: min(100%, 460px); height: min(62%, 560px); display: flex; flex-direction: column; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 26px; box-shadow: 0 7px 0 var(--ink); padding: 12px 14px 14px; }
+.album header { display: flex; align-items: center; justify-content: space-between; }
+.album h2 { margin: 0; font-size: 28px; line-height: 1; font-weight: 800; }
+.album .ax { width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid var(--ink); background: #fff; color: var(--ink); font: 800 26px/1 'Baloo 2', sans-serif; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+.album nav { display: flex; gap: 6px; margin: 10px 0 8px; }
+.album nav button { flex: 1; min-height: 40px; border: 2.5px solid var(--ink); border-radius: 13px; background: #fff; color: var(--ink); font: 800 16px/1 'Baloo 2', sans-serif; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+.album nav button.on { background: var(--ink); color: #fff; }
+.album .abody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 6px; }
+.album .alead { margin: 0 0 8px; font-weight: 600; font-size: 14px; color: #5a5080; }
+.album h3 { margin: 4px 0 6px; font-size: 18px; } .album h3 small { font-size: 13px; color: #5a5080; font-weight: 700; margin-left: 6px; }
+.album .acells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.album .acell { min-height: 64px; border-radius: 14px; border: 2.5px solid var(--ink); background: #fff6e6; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 4px; line-height: 1.05; }
+.album .acell b { font-size: 14px; font-weight: 800; }
+.album .acell small { font-size: 11px; font-weight: 700; color: #5a5080; margin-top: 2px; }
+.album .acell.won { background: #ece6ff; box-shadow: 0 3px 0 var(--ink); }
+.album .acell.won.live { background: #e3f7ea; }
+.album .acell.seen { background: #f3f1f6; border-style: dashed; }
+.album .acell.lock { background: #e6e8ee; border-color: #a4a9b6; color: #8a90a0; }
+.album .acell.lock b { font-size: 22px; }
+.album .arows { display: grid; gap: 7px; }
+.album .arow { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 14px; border: 2.5px solid var(--ink); background: #ffe1ec; box-shadow: 0 3px 0 var(--ink); }
+.album .arow b { font-size: 17px; } .album .arow small { font-weight: 700; font-size: 13px; color: #5a5080; }
+.album .arow.lock { background: #e6e8ee; border-color: #a4a9b6; box-shadow: none; color: #8a90a0; }
+.album .aswatches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 12px; }
+.album .aswatches button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; min-height: 50px; padding: 5px 10px; border: 2.5px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 3px 0 var(--ink); cursor: pointer; font-family: 'Baloo 2', sans-serif; }
+.album .aswatches button i { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--ink); background: #fff; }
+.album .aswatches button i.none { background: repeating-linear-gradient(45deg, #fff 0 4px, #e6e8ee 4px 8px); }
+.album .aswatches button i.acc-gorrito { background: #4fa3d9; } .album .aswatches button i.acc-lentes { background: radial-gradient(circle, #fff 40%, #2a2150 42% 58%, #fff 60%); }
+.album .aswatches button i.acc-mono { background: #f27aa6; } .album .aswatches button i.acc-mochila { background: #e0a43a; } .album .aswatches button i.acc-corona { background: #ffd24a; }
+.album .aswatches button b { font-size: 14px; font-weight: 800; line-height: 1.1; }
+.album .aswatches button small { font-size: 11px; font-weight: 700; color: #5a5080; min-height: 0; }
+.album .aswatches button.on { background: var(--gold); }
+.album .aswatches button:disabled { cursor: default; background: #e6e8ee; border-color: #a4a9b6; box-shadow: none; color: #8a90a0; }
+.album .aswatches button:disabled i { opacity: .45; border-color: #a4a9b6; }
+.album button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.over .btns .again { white-space: nowrap; font-size: 19px; gap: 6px; padding: 0 10px; }
+.over .btns .again svg { width: 20px; height: 20px; flex: none; }

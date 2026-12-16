@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#9fd6d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pounce!">
+<title>Pounce!</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="game">
+  <div class="vig"></div>
+  <header class="hud" id="hud">
+    <b id="score">0</b>
+    <small id="best"></small>
+    <span id="combo" class="tag" aria-hidden="true"><i class="l"></i><span class="t">Centro</span><em></em><i class="r"></i></span>
+    <span class="nuevo" id="nuevo" aria-hidden="true"><span class="nt">Nuevo</span><span class="nn"></span></span>
+  </header>
+  <button id="mute" class="mute" type="button" aria-label="Silenciar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z"/><path class="wave" d="M15.2 9a4 4 0 0 1 0 6M17.6 6.6a7.4 7.4 0 0 1 0 10.8"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
+  </button>
+  <div class="over" id="over" hidden role="dialog" aria-modal="true" aria-labelledby="overScore overUnit" aria-describedby="overBest overStat">
+    <div class="sheet">
+      <canvas id="overCat" class="peek" width="320" height="320" aria-hidden="true"></canvas>
+      <div class="card">
+        <b id="overScore">0</b>
+        <small id="overUnit" class="unit">puntos</small>
+        <span id="overBest" class="best">Mejor 0</span>
+        <p id="overStat" class="stat"></p>
+        <div id="overWon" class="won" hidden><small>Ganaste</small><div class="wl"></div></div>
+        <div class="btns">
+        <button id="home" class="home" type="button" aria-label="Inicio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.2 12 4.6l8 6.6"/><path d="M6.4 9.6V19h11.2V9.6"/><path d="M10.2 19v-4.6h3.6V19"/></svg>
+          Inicio
+        </button>
+        <button id="again" class="again" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.2 12.6a7.2 7.2 0 1 1-2.1-5.4"/><path d="M19.4 4.2v4.6h-4.6"/></svg>
+          Jugar otra vez
+        </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- The cover: the game opens on it (js/cover.js); Jugar opens out to the game. -->
+  <div class="cover" id="cover" hidden>
+    <h1 class="logo">Pounce!<small>salta de mueble en mueble</small></h1>
+    <span class="cbest" id="coverBest"></span>
+    <button class="play" id="play" type="button">Jugar</button>
+    <div class="cbtns"><button class="albumBtn" id="albumBtn" type="button">Álbum</button><button class="albumBtn" id="catBtn" type="button">Tu gato</button></div>
+  </div>
+  <div class="zz" id="zz" aria-hidden="true">z</div>
+  <div id="say" class="sr" aria-live="polite"></div>
+  <div class="hint" id="hint">Mantén presionado y suelta</div>
+</div>
+<script type="module" src="js/game.js"></script>
+<script>if ('serviceWorker' in navigator && location.hostname !== 'localhost' && !/^192\.168\./.test(location.hostname)) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

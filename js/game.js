@@ -1,0 +1,865 @@
+// The game: hold to charge, release to jump onto the next piece. Same rules and feel as dev/gato.html
+// (the lab), full screen, with sound, effects and the best score. Only Casa pieces for now.
+import * as THREE from 'three';
+import { look, CEL } from './look.js';
+import { Cat, REST } from './cat.js';
+import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
+import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
+import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
+import { POSES, wonPoses } from './cover.js';
+import { COLORS, ACCS, wear } from './wardrobe.js';
+
+const FLOOR = 0x9fd6d6;
+const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+/* ---------- page ---------- */
+const stage = document.getElementById('game');
+const scoreEl = document.getElementById('score'), bestEl = document.getElementById('best'), comboEl = document.getElementById('combo');
+const hint = document.getElementById('hint'), muteBtn = document.getElementById('mute');
+let best = store.get('jump-best', 0), startBest = best;
+// Test mode (see the Lab corner below): { piece, from }. While it is on, records are not saved.
+let lab = null;
+// The cover (Mau, 15 dic 2026): the game opens on the first piece, close, with the cat in a pose won with the record
+// (js/cover.js), at random. Not in test mode (the Lab shows any of them). Its first piece and the way to the next are set.
+let coverId = null;
+if (!store.get('jump-dev', 0)) { const won = wonPoses(best); coverId = won[Math.floor(Math.random() * won.length)]; }
+let firstKind = coverId ? POSES[coverId].piece : null, firstDir = coverId ? new THREE.Vector3(-1, 0, 0) : null;
+// Points read the Mexican way: 12,345.
+const fmt = n => n.toLocaleString('es-MX');
+const say = text => { const el = document.getElementById('say'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30); }; // screen readers
+// The HUD shows the record from earlier games (startBest), not the live one: nothing on the very first game.
+const showBest = () => { bestEl.textContent = lab ? 'Prueba' : startBest ? `Mejor ${fmt(startBest)}` : ''; bestEl.classList.remove('rec'); bestEl.classList.toggle('dev', !!lab); };
+showBest();
+// The HUD number keeps its size until it would reach the sound button (centred, so both sides keep room for it), then shrinks.
+function fitHud() {
+  scoreEl.style.fontSize = '';
+  const room = innerWidth - 168, wide = scoreEl.scrollWidth; // the ink stroke draws past the measured box
+  if (wide > room) scoreEl.style.fontSize = parseFloat(getComputedStyle(scoreEl).fontSize) * room / wide + 'px';
+}
+addEventListener('resize', () => fitHud());
+setMuted(store.get('jump-muted', false));
+const drawMute = () => { muteBtn.classList.toggle('off', isMuted()); muteBtn.setAttribute('aria-label', isMuted() ? 'Activar sonido' : 'Silenciar'); };
+drawMute();
+muteBtn.addEventListener('pointerdown', e => e.stopPropagation());
+muteBtn.addEventListener('click', e => { e.stopPropagation(); unlock(); setMuted(!isMuted()); store.set('jump-muted', isMuted()); drawMute(); });
+
+/* ---------- scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(FLOOR);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
+const camOff = new THREE.Vector3(8, 9.5, 8), camAt = new THREE.Vector3(), camGoal = new THREE.Vector3();
+let half = 3, aspect = 1, kick = 0;
+let coverK = 0; const COVER_HALF = 2.5; // 1 = the close cover view, 0 = the game's
+const frustum = () => { const h = (half + (COVER_HALF - half) * coverK) * (1 - kick * .045); Object.assign(cam, { left: -h * aspect, right: h * aspect, top: h, bottom: -h }); cam.updateProjectionMatrix(); };
+// Narrow phones see a little more of the floor, so the next piece always fits.
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight, a = w / h;
+  renderer.setSize(w, h, false);
+  half = Math.min(4.3, Math.max(2.9, 1.95 / a)); aspect = a; frustum();
+}
+new ResizeObserver(resize).observe(stage);
+
+const world = new THREE.Group(); scene.add(world);
+// Cel light: lilac ambient is the shadow colour, a warm sun (Mau, 15 dic 2026: more light, more shadow).
+world.add(new THREE.HemisphereLight(0xb9aef5, 0x8f82cf, 1.2));
+const sun = new THREE.DirectionalLight(0xfff7ec, 2.7); CEL.uSunMax.value = sun.intensity;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: .5, far: 40 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+world.add(sun, sun.target);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: FLOOR })); floor.rotation.x = -Math.PI / 2; world.add(floor);
+const shade = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.ShadowMaterial({ color: 0x3a2f7a, opacity: .42 })); shade.rotation.x = -Math.PI / 2; shade.position.y = .002; shade.receiveShadow = true; world.add(shade);
+
+/* ---------- pieces ---------- */
+let plats = [], kinds = [], cur = 0, score = 0, combo = 0, landed = 0, maxCombo = 0, centres = 0;
+// Soft pieces sink when the cat lands, never while it charges (Mau, 15 dic 2026): how much each one gives.
+const SOFT = { puff: .22, cobijas: .13 };
+// Living pieces (js/vivas.js) talk to the game through this env: effects, sounds, and whether the cat rides them.
+const RIDE = new Set(['idle', 'land', 'teeter', 'charge']);
+const runs = [], temps = new Set();
+const env = {
+  run: g => { runs.push(g); },
+  dust: (at, n = 6, col = 0xffffff, spread = 1, size = 1) => cloud(at.clone(), n, .07 * size, 1.6 * spread, .55 * spread, .5, [col]),
+  ring: (at, size, col, delay = 0, life = .55) => ring(at, size, col, delay, life),
+  add: m => { world.add(m); temps.add(m); },
+  remove: m => { world.remove(m); temps.delete(m); m.material?.dispose(); },
+  riding: p => p === plats[cur] && RIDE.has(state),
+  holding: p => p === plats[cur] && state === 'charge',
+  turn: dA => { yaw += dA; },
+  carry: (p, dA) => { const c = p.g.position, P = cat.root.position, dx = P.x - c.x, dz = P.z - c.z, co = Math.cos(dA), si = Math.sin(dA); P.x = c.x + dx * co + dz * si; P.z = c.z - dx * si + dz * co; if (state !== 'charge') yaw += dA; },
+  sfx: name => sfx[name]?.(),
+};
+const make = k => { const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; return p; };
+// One piece at a time (Mau, 15 dic 2026): the game starts with the box alone and every INTRO_EVERY pieces a new
+// kind joins, in INTRO order (the 17 plain ones, then the living ones), with a quick «Nuevo» note when it appears.
+// The new one is always the very next piece; after that it mixes with the others.
+const INTRO = [...HOME_TIERS.flatMap(t => t.add), ...LIVE_TIERS.flatMap(t => t.add)], INTRO_EVERY = 5;
+const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
+let pieceN = 0; // pieces made this game (the Lab can start further on)
+// One living piece every 7 or 8 plain ones, from those already in.
+const gapAfter = () => 7 + (Math.random() < .5 ? 1 : 0);
+let sinceLive = 0, liveGap = 7, lastLive = null, nextLive = null;
+const squish = p => { if (p.soft) p.sq = 0; };
+// Next piece: never the same kind twice in a row; the gap depends on both sizes and grows a little with the score.
+// The quick «Nuevo» note: in the Centro tag's place under the score (Mau: «que salga arriba… uno por uno»).
+// Notes wait in line: if the Centro tag is up, it goes first, then each note in turn. A new centre takes the
+// note away at once.
+const noteEl = document.getElementById('nuevo'), noteQ = [];
+let noteAnim = null, notePump = 0;
+function note(name, tag = 'Nuevo', cls = '') { noteQ.push({ name, tag, cls }); clearTimeout(notePump); notePump = setTimeout(pumpNote, 60); }
+function pumpNote() {
+  if (!noteQ.length) return;
+  if (tagAnim?.playState === 'running' || noteAnim?.playState === 'running') { notePump = setTimeout(pumpNote, 120); return; }
+  const { name, tag, cls } = noteQ.shift(); noteEl.querySelector('.nn').textContent = name; noteEl.querySelector('.nt').textContent = tag; noteEl.className = 'nuevo ' + cls; say(`${tag}: ${name}`);
+  noteEl.style.top = comboEl.offsetTop + 'px';
+  noteAnim = noteEl.animate(calm.matches ? [{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .85 }, { opacity: 0 }] : [
+    { opacity: 0, transform: 'translateY(6px) scale(.9)', easing: 'cubic-bezier(.23, 1, .32, 1)' },
+    { opacity: 1, transform: 'scale(1.04)', offset: .1, easing: 'ease-out' }, { opacity: 1, transform: 'none', offset: .18 },
+    { opacity: 1, transform: 'none', offset: .86, easing: 'cubic-bezier(.23, 1, .32, 1)' },
+    { opacity: 0, transform: 'translateY(-4px) scale(.97)' }], { duration: 1600, fill: 'forwards' });
+  noteAnim.onfinish = () => { notePump = setTimeout(pumpNote, 80); };
+}
+function dropNote() {
+  if (noteAnim?.playState !== 'running') return;
+  const o = +getComputedStyle(noteEl).opacity; noteAnim.cancel();
+  noteAnim = noteEl.animate([{ opacity: o }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
+}
+const hideNote = () => { noteQ.length = 0; clearTimeout(notePump); noteAnim?.cancel(); noteAnim = null; };
+// Every kind ever seen (for the end card: what this game showed for the first time).
+// The «Nuevo» note only the first time in your life you see a kind (Mau: «cuando ya las vio no hay que recordarle»);
+// in test mode it shows every game and nothing is saved.
+const SEEN = 'jump-seen', seenNow = new Set();
+let seenBefore = new Set(store.get(SEEN, ['caja']));
+function addKind(first) {
+  const prev = kinds[kinds.length - 1];
+  const n = pieceN++, step = Math.floor(n / INTRO_EVERY), have = INTRO.slice(0, step + 1);
+  const fresh = n > 0 && n % INTRO_EVERY === 0 && step < INTRO.length ? INTRO[step] : null;
+  const pool = have.filter(k => !LIVE[k]);
+  const live = lab?.piece ? [lab.piece] : have.filter(k => LIVE[k]);
+  let kind, isNew = false, isCover = false;
+  // The cover's piece (the siesta's floor cushion) is scenery: it doesn't count as seen (Mau: «se gana cuando sale realmente en el avance»).
+  if (!prev && firstKind) { kind = firstKind; firstKind = null; isCover = true; }
+  else if (fresh && prev && !lab?.piece) {
+    kind = fresh; isNew = true;
+    if (LIVE[kind]) { lastLive = kind; sinceLive = 0; liveGap = gapAfter(); if (nextLive === kind) nextLive = null; } else sinceLive++;
+  } else {
+  // Pick which living piece comes next, then wait its turn.
+  if (nextLive && !live.includes(nextLive)) nextLive = null;
+  if (!nextLive && live.length) { const o = live.filter(k => live.length === 1 || k !== lastLive); nextLive = o[Math.floor(Math.random() * o.length)]; }
+  const need = lab?.piece ? 1 : liveGap;
+  if (prev && nextLive && sinceLive >= need) {
+    kind = nextLive; nextLive = null;
+    lastLive = kind; sinceLive = 0; liveGap = gapAfter();
+  } else {
+    do kind = pool[Math.floor(Math.random() * pool.length)]; while (prev && kind === prev.kind && pool.length > 1);
+    sinceLive++;
+  }
+  }
+  const k = { kind, isNew, cover: isCover, seed: (Math.random() * 1e9) | 0, pos: new THREE.Vector3() };
+  if (!isCover) seenNow.add(kind);
+  if (!first) {
+    const dir = firstDir || (Math.random() < .5 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1)); firstDir = null;
+    const a = make(prev), b = make(k), more = Math.min(landed / 50, 1) * .6;
+    k.pos = prev.pos.clone().addScaledVector(dir, reach(a, dir) + reach(b, dir) + .55 + Math.random() * (1.2 + more));
+  }
+  kinds.push(k); return k;
+}
+function pushPlat(grow = true) {
+  const k = addKind(!kinds.length), p = make(k);
+  if (grow) { p.g.scale.setScalar(.01); p.grow = 0; }
+  if (k.isNew && (lab || !seenBefore.has(k.kind))) note(nameOf(k.kind));
+  if (!lab && !k.cover && !seenBefore.has(k.kind)) store.set(SEEN, [...new Set([...store.get(SEEN, ['caja']), k.kind])]);
+  world.add(p.g); plats.push(p);
+  if (plats.length > 6) { world.remove(plats.shift().g); kinds.shift(); cur--; }
+}
+for (let i = 0; i < 3; i++) pushPlat(false);
+
+const dirTo = () => plats[cur + 1].g.position.clone().sub(plats[cur].g.position).setY(0).normalize();
+const yawOf = d => Math.atan2(d.x, d.z);
+const aim = () => camGoal.copy(plats[cur].g.position).lerp(plats[cur + 1].g.position, .5);
+
+// The whole visible top of a piece counts (Mau, 15 dic 2026).
+function inside(p, x, z) {
+  const dx = x - p.g.position.x, dz = z - p.g.position.z;
+  if (p.hit.r) { const d = Math.hypot(dx, dz); return d <= p.hit.r ? { d, edge: p.hit.r - d, dx, dz } : null; }
+  if (p.hit.ell) { const [a, b] = p.hit.ell, u = Math.hypot(dx / a, dz / b); return u <= 1 ? { d: Math.hypot(dx, dz), edge: (1 - u) * Math.min(a, b), dx, dz } : null; }
+  const [hx, hz] = p.hit.box;
+  return Math.abs(dx) <= hx && Math.abs(dz) <= hz ? { d: Math.hypot(dx, dz), edge: Math.min(hx - Math.abs(dx), hz - Math.abs(dz)), dx, dz } : null;
+}
+// Height of the surface at (x, z): pieces with a mound or a rim say so with top().
+const topAt = (p, x, z) => (p.top ? p.top(x - p.g.position.x, z - p.g.position.z) : p.h);
+// Solid footprint of a piece: if (x, z) is within it (grown by m), the way out and how deep.
+function overlap(p, x, z, m) {
+  const dx = x - p.g.position.x, dz = z - p.g.position.z;
+  const f = p.foot ? { box: p.foot } : p.hit.ell ? { box: p.hit.ell.map(v => v / .78) } : p.hit;
+  if (f.r) { const d = Math.hypot(dx, dz); if (d >= f.r + m) return null; return { nx: d > 1e-4 ? dx / d : 1, nz: d > 1e-4 ? dz / d : 0, depth: f.r + m - d }; }
+  const ox = f.box[0] + m - Math.abs(dx), oz = f.box[1] + m - Math.abs(dz);
+  if (ox <= 0 || oz <= 0) return null;
+  return ox < oz ? { nx: Math.sign(dx) || 1, nz: 0, depth: ox } : { nx: 0, nz: Math.sign(dz) || 1, depth: oz };
+}
+
+/* ---------- cat ---------- */
+// What the cat wears (Mau, 15 dic 2026): the coat chosen in the album if the record has won it, and one accessory
+// if the centres gathered across games have. Album pieces are won by a Centro on them, two per game at most.
+const COAT = 'jump-coat', ACC = 'jump-acc', CENTRES = 'jump-centres', PIECES = 'jump-pieces';
+const totalCentres = () => store.get(CENTRES, 0);
+const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && best >= c.need ? c.id : 'lila'; };
+const accNow = () => { const a = ACCS.find(x => x.id === store.get(ACC, null)); return a && totalCentres() >= a.need ? a.id : null; };
+function dressed() { look.fur = coatNow(); const c = new Cat(); wear(c, accNow()); return c; }
+let cat = dressed(); world.add(cat.root);
+// A new coat or accessory from the album: build the cat again where it stands.
+function redress() {
+  const old = cat; cat = dressed();
+  cat.root.position.copy(old.root.position); cat.root.rotation.copy(old.root.rotation); cat.root.scale.copy(old.root.scale); cat.rig.rotation.copy(old.rig.rotation);
+  world.remove(old.root); world.add(cat.root);
+  if (coverCtx) coverCtx.cat = cat; if (waitCtx) waitCtx.cat = cat;
+}
+let wonPieces = new Set(store.get(PIECES, [])), gotNow = [];
+let yaw = 0, yawGoal = 0, standY = 0;
+const BODY = .13;
+const _hp = new THREE.Vector3();
+// Lying down the head reaches far from the feet: push the whole cat so legs, body and head stay out.
+function keepOut() {
+  for (const [y, rad] of [[.15, .14], [.4, .18], [.75, .36]]) {
+    cat.rig.updateMatrixWorld(true); cat.rig.localToWorld(_hp.set(0, y, 0));
+    for (const pl of plats) {
+      const o = overlap(pl, _hp.x, _hp.z, rad);
+      if (o && _hp.y < topAt(pl, _hp.x, _hp.z) - .02) { cat.root.position.x += o.nx * o.depth; cat.root.position.z += o.nz * o.depth; }
+    }
+  }
+}
+function placeCat(pos) {
+  standY = topAt(plats[cur], pos.x, pos.z);
+  cat.root.position.set(pos.x, standY, pos.z);
+  yawGoal = yaw = yawOf(dirTo()); aim();
+}
+
+/* ---------- effects ---------- */
+const puffs = [], puffGeo = new THREE.IcosahedronGeometry(1, 2), catBox = new THREE.Box3();
+function cloud(at, n, size, speed, up, life, cols) {
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + Math.random() * .5, m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: cols[i % cols.length], transparent: true, depthWrite: false }));
+    m.position.copy(at).add(new THREE.Vector3(Math.cos(a) * .08, Math.random() * .1, Math.sin(a) * .08)); world.add(m);
+    puffs.push({ m, t: 0, life: life * (.8 + Math.random() * .4), s: size * (.7 + Math.random() * .6), v: new THREE.Vector3(Math.cos(a) * speed, up * (.5 + Math.random()), Math.sin(a) * speed) });
+  }
+}
+const poof = at => { cloud(at, 9, .2, 2.2, 1.2, .6, [0xffffff, 0xffffff, 0xd9d2ff]); cloud(at, 4, .26, .6, .8, .55, [0xffffff]); };
+const dust = (at, n = 7) => cloud(at.clone().add(new THREE.Vector3(0, .05, 0)), n, .09, 1.6, .2, .4, [0xffffff, 0xf3ecff]);
+// Centre landing: a ring that opens on the top of the piece, and little sparks.
+const rings = [], ringGeo = new THREE.RingGeometry(.82, 1, 48);
+function ring(at, size, color = 0xffffff, delay = 0, life = .55) {
+  const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(at).add(new THREE.Vector3(0, .02, 0)); m.scale.setScalar(.01); world.add(m);
+  rings.push({ m, t: -delay, life, s: size });
+}
+// Centre: three gold and white rings one after another, a fountain of sparks, the camera leans in a touch.
+function bullseye(at, combo) {
+  const k = Math.min(combo, 6);
+  ring(at, .6 + k * .06, 0xffd76a); ring(at, .9 + k * .08, 0xffffff, .08); ring(at, 1.2 + k * .1, 0xffd76a, .16, .6);
+  cloud(at.clone().add(new THREE.Vector3(0, .3, 0)), 10 + k * 2, .055, 2.6, 3.2, .55, [0xffd76a, 0xfff3b0, 0xffffff]);
+  kick = 1;
+}
+function effects(dt) {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const f = puffs[i]; f.t += dt; const u = f.t / f.life;
+    f.m.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.exp(-dt * 5));
+    f.m.scale.setScalar(f.s * (u < .25 ? .4 + u / .25 * .6 : 1 - (u - .25) / .75 * .7));
+    f.m.material.opacity = u < .5 ? 1 : 1 - (u - .5) / .5;
+    if (u >= 1) { world.remove(f.m); f.m.material.dispose(); puffs.splice(i, 1); }
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.t += dt; if (r.t < 0) continue; const u = r.t / r.life;
+    r.m.scale.setScalar(r.s * (.35 + (1 - (1 - u) ** 3) * .9)); r.m.material.opacity = .9 * (1 - u);
+    if (u >= 1) { world.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); }
+  }
+}
+const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
+
+/* ---------- HUD ---------- */
+function setScore(v, gold) {
+  score = v; scoreEl.textContent = fmt(score); fitHud();
+  scoreEl.classList.remove('bump', 'gold'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); if (gold) scoreEl.classList.add('gold');
+  if (lab) return;
+  if (score > best) { best = score; store.set('jump-best', best); }
+  // Beating the record kept from earlier games turns the "Mejor" line into "Nuevo récord".
+  if (startBest > 0 && score > startBest) { if (!bestEl.classList.contains('rec')) say('Nuevo récord'); bestEl.textContent = 'Nuevo récord'; bestEl.classList.add('rec'); } else showBest();
+// The HUD number keeps its size until it would reach the sound button (centred, so both sides keep room for it), then shrinks.
+function fitHud() {
+  scoreEl.style.fontSize = '';
+  const room = innerWidth - 168, wide = scoreEl.scrollWidth; // the ink stroke draws past the measured box
+  if (wide > room) scoreEl.style.fontSize = parseFloat(getComputedStyle(scoreEl).fontSize) * room / wide + 'px';
+}
+addEventListener('resize', () => fitHud());
+}
+// Web Animations so a new centre can interrupt the last one cleanly. Quick in, held, quicker out.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(.23, 1, .32, 1)';
+let tagAnim = null;
+function flash(mult) {
+  comboEl.querySelector('em').textContent = mult > 1 ? `x${mult}` : '';
+  tagAnim?.cancel();
+  dropNote();
+  const k = calm.matches ? [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .8 }, { opacity: 0 }]
+    : [{ opacity: 0, transform: 'translateY(6px) scale(.9)', easing: EASE }, { opacity: 1, transform: 'translateY(0) scale(1.04)', offset: .14, easing: 'ease-out' }, { opacity: 1, transform: 'scale(1)', offset: .24 },
+       { opacity: 1, transform: 'scale(1)', offset: .82, easing: EASE }, { opacity: 0, transform: 'translateY(-4px) scale(.97)' }];
+  // Easing goes on each step: on the whole timeline it would rush every step.
+  tagAnim = comboEl.animate(k, { duration: 1150, fill: 'forwards' });
+}
+// A landing off the centre takes the tag away at once, so it never contradicts a +2.
+function dropTag() {
+  if (!tagAnim || tagAnim.playState !== 'running') return;
+  const o = +getComputedStyle(comboEl).opacity; tagAnim.cancel();
+  tagAnim = comboEl.animate([{ opacity: o }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
+}
+function popText(text, pos, kind = '') {
+  const v = pos.clone().project(cam), el = document.createElement('div');
+  el.className = 'pop ' + kind; el.textContent = text; el.setAttribute('aria-hidden', 'true');
+  const rise = kind === 'big' ? 56 : kind === 'small' ? 28 : 40;
+  const a = el.animate(calm.matches ? [{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }]
+    : [{ opacity: 0, transform: 'translateY(4px) scale(.9)', easing: EASE }, { opacity: 1, transform: 'translateY(-8px) scale(1)', offset: .18, easing: 'ease-out' }, { opacity: 1, transform: `translateY(-${rise * .6}px) scale(1)`, offset: .6, easing: 'ease-in' }, { opacity: 0, transform: `translateY(-${rise}px) scale(.98)` }],
+    { duration: kind === 'big' ? 950 : 750, fill: 'forwards' });
+  a.onfinish = () => el.remove();
+  // Keep the whole rise below the HUD tag so the two never overlap.
+  const tagBottom = comboEl.getBoundingClientRect().bottom - stage.getBoundingClientRect().top, size = kind === 'big' ? 44 : 30;
+  el.style.left = (v.x * .5 + .5) * stage.clientWidth + 'px';
+  el.style.top = Math.max((-v.y * .5 + .5) * stage.clientHeight, tagBottom + 12 + size + rise) + 'px';
+  stage.append(el);
+}
+
+/* ---------- end of a game, and a new one ---------- */
+const overEl = document.getElementById('over'), againBtn = document.getElementById('again');
+const OVER_READY = .45; // seconds before a tap can start again, so the tap that ended it doesn't skip the card
+// Card in, then the points count up, then the best chip, then the button (when a tap starts the next game).
+function showOver() {
+  const scoreOut = document.getElementById('overScore'), ob = document.getElementById('overBest'), card = overEl.querySelector('.card');
+  // First game ever: no chip. Beat it: gold "Nuevo récord". Tie: "Igualaste tu mejor". Otherwise "Mejor N".
+  const rec = !lab && startBest > 0 && score > startBest, tie = !lab && startBest > 0 && score === startBest;
+  ob.textContent = lab ? 'Prueba' : !startBest ? '' : rec ? 'Nuevo récord' : tie ? 'Igualaste tu mejor' : `Mejor ${fmt(best)}`;
+  ob.classList.toggle('rec', rec); card.classList.toggle('rec', rec);
+  // One fact about this run, never a reproach.
+  document.getElementById('overStat').innerHTML = maxCombo > 1 ? `Mejor combo <strong>x${maxCombo}</strong>` : centres ? `Centros <strong>${centres}</strong>` : '';
+  const { chips: won, next } = wonThisGame(), wonEl = document.getElementById('overWon');
+  wonEl.hidden = !won.length && !next; wonEl.classList.toggle('next', !won.length);
+  wonEl.querySelector('small').textContent = won.length ? 'Ganaste' : next;
+  wonEl.querySelector('.wl').innerHTML = won.map(w => `<span class="${w.c}">${w.t}</span>`).join('');
+  drawPeek(rec);
+  overEl.hidden = false; stage.classList.add('ended'); document.getElementById('hud').setAttribute('aria-hidden', 'true');
+  // Long scores shrink to fit the card: measure the final number at full size, then scale it down.
+  card.style.setProperty('--fs', '96px'); scoreOut.textContent = fmt(score);
+  const room = card.clientWidth - 48, wide = scoreOut.scrollWidth;
+  card.style.setProperty('--fs', Math.max(28, Math.min(96, 96 * room / wide)) + 'px');
+  const still = calm.matches, ease = 'cubic-bezier(.23, 1, .32, 1)', sheet = overEl.querySelector('.sheet'), peek = document.getElementById('overCat');
+  overEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+  sheet.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: ease, fill: 'forwards' });
+  // The cat pops up from behind the card a beat later.
+  if (!still) peek.animate([{ transform: 'translateY(46px)', opacity: 0 }, { transform: 'translateY(-4px)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 360, delay: 140, easing: 'ease-out', fill: 'backwards' });
+  const t0 = performance.now(), dur = still || score === 0 ? 0 : 420;
+  const tick = now => { const u = dur ? Math.min(1, (now - t0) / dur) : 1; scoreOut.textContent = fmt(Math.round(score * (1 - (1 - u) ** 3))); if (u < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  ob.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.06)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 300, delay: dur * .8, easing: 'ease-out', fill: 'backwards' });
+  // What this game won pops in, gold and tilted, between the best chip and the button.
+  if (!wonEl.hidden) wonEl.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px) scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 380, delay: dur * .8 + 220, easing: ease, fill: 'backwards' });
+  homeBtn.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: OVER_READY * 1000, easing: ease, fill: 'forwards' });
+  againBtn.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: OVER_READY * 1000, easing: ease, fill: 'forwards' })
+    .onfinish = () => againBtn.focus({ preventScroll: true });
+  say(`${score} puntos. ${ob.textContent}${won.length ? '. Ganaste ' + won.map(w => w.t).join(', ') : ''}`);
+}
+// Lo que ganaste (Mau, 15 dic 2026): album pieces (a Centro on them, two per game), poses and coats won with this
+// game's record, accessories won with the centres gathered. Nothing won: how far the next thing is. Nothing in tests.
+function wonThisGame() {
+  if (lab) return { chips: [], next: '' };
+  const before = totalCentres(), total = before + centres; store.set(CENTRES, total);
+  const chips = [
+    ...gotNow.map(k => ({ t: `Pieza: ${nameOf(k)}`, c: 'piece' })),
+    ...Object.values(POSES).filter(p => p.unlock > startBest && p.unlock <= best).map(p => ({ t: `Pose: ${p.name}`, c: 'pose' })),
+    ...COLORS.filter(c => c.need > startBest && c.need <= best).map(c => ({ t: `Color: ${c.name}`, c: 'color' })),
+    ...ACCS.filter(a => a.need > before && a.need <= total).map(a => ({ t: a.name, c: 'acc' })),
+  ];
+  let next = '';
+  if (!chips.length) {
+    const a = ACCS.find(x => x.need > total), c = COLORS.find(x => x.need > best);
+    next = a ? `Faltan ${fmt(a.need - total)} centros para ${a.name}` : c ? `Faltan ${fmt(c.need - best)} puntos de récord para ${c.name}` : '';
+  }
+  return { chips, next };
+}
+// The peeking cat: a second small renderer draws our own cat once per card (dazed, or arms up on a record).
+let peekR = null, peekScene, peekCam, peekCat;
+function drawPeek(rec) {
+  if (!peekR) {
+    peekR = new THREE.WebGLRenderer({ canvas: document.getElementById('overCat'), alpha: true, antialias: true });
+    peekR.setPixelRatio(1); peekR.setSize(320, 320, false);
+    peekScene = new THREE.Scene();
+    peekScene.add(new THREE.HemisphereLight(0xb9aef5, 0x8f82cf, 1.2));
+    const l = new THREE.DirectionalLight(0xfff7ec, 2.7); l.position.set(2, 5, 6); peekScene.add(l);
+    peekCam = new THREE.PerspectiveCamera(26, 1, .1, 50); peekCam.position.set(0, 1.02, 3.6); peekCam.lookAt(0, .9, 0);
+  }
+  // Dressed like the cat in play (rebuilt when the album changed it).
+  const key = coatNow() + accNow();
+  if (peekCat?.key !== key) { if (peekCat) peekScene.remove(peekCat.root); peekCat = dressed(); peekCat.key = key; peekScene.add(peekCat.root); }
+  const T = rec ? { ...REST, arms: -2.75, elbow: .2, splay: .45, headPitch: -.15, earBack: 0, tailA: .8 }
+    : { ...REST, arms: .15, elbow: .3, headTilt: .28, headYaw: .1, earBack: .7, crouch: .1 };
+  peekCat.setMood(rec ? 'happy' : 'dizzy', 99);
+  for (let i = 0; i < 40; i++) peekCat.update(1 / 60, T);
+  peekR.render(peekScene, peekCam);
+}
+/* ---------- test mode and the Lab corner (as in pipo) ---------- */
+// 8 taps on the end card's number bring out the Lab corner with test mode on (or take it all away). The corner stays
+// between visits (jump-lab-shown): «Lab» opens the Lab window (js/lab.js, loaded only in test mode), «−»/«+» turn
+// test mode off and on, «×» takes the corner away. In test mode nothing is saved and the HUD says «Prueba».
+const DEV = 'jump-dev', LAB_SHOWN = 'jump-lab-shown', LAB_SET = 'jump-lab';
+const unstore = k => { try { localStorage.removeItem(k); } catch {} };
+let devOn = !!store.get(DEV, 0), labShown = devOn || !!store.get(LAB_SHOWN, 0);
+let labUI = null, bot = false; // bot: the Lab's bot is playing, taps do nothing
+const labSet = () => ({ piece: null, from: 0, ...store.get(LAB_SET, {}) });
+const loadLab = () => labUI ? Promise.resolve(labUI) : import('./lab.js').then(m => (labUI = m.mount(window.__game)));
+function devBar() {
+  let bar = document.getElementById('devBar');
+  if (!labShown) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'devBar'; bar.className = 'dev-bar';
+    bar.innerHTML = '<button type="button" class="x" data-k="x" aria-label="Quitar Lab">×</button><button type="button" class="x" data-k="dev"></button><button type="button" data-k="lab">Lab</button>';
+    bar.addEventListener('pointerdown', e => e.stopPropagation());
+    bar.addEventListener('click', e => {
+      const k = e.target.closest('button')?.dataset.k; if (!k) return;
+      e.stopPropagation(); unlock();
+      if (k === 'x') { labShown = false; unstore(LAB_SHOWN); devOn ? devOff() : devBar(); }
+      else if (k === 'dev') devOn ? devOff() : devStart();
+      else if (devOn) loadLab().then(l => l.toggle()); else devStart(true);
+    });
+    stage.append(bar);
+  }
+  bar.classList.toggle('off', !devOn);
+  const dev = bar.querySelector('[data-k="dev"]'), labBtn = bar.querySelector('[data-k="lab"]');
+  dev.textContent = devOn ? '−' : '+'; dev.setAttribute('aria-label', devOn ? 'Cerrar pruebas' : 'Iniciar pruebas');
+  labBtn.textContent = bot ? 'Bot' : 'Lab'; labBtn.classList.toggle('on', bot);
+}
+function devStart(panel = false) {
+  devOn = true; store.set(DEV, 1); lab = labSet(); restart();
+  loadLab().then(l => { if (panel) l.open(); });
+  devBar();
+}
+function devOff() { labUI?.stopBot(); labUI?.close(); devOn = false; unstore(DEV); lab = null; restart(); devBar(); }
+let taps = 0, tapAt = 0;
+document.getElementById('overScore').addEventListener('pointerdown', () => {
+  const now = performance.now(); taps = now - tapAt < 700 ? taps + 1 : 1; tapAt = now;
+  if (taps < 8) return; taps = 0;
+  if (labShown) { labShown = false; unstore(LAB_SHOWN); devOn ? devOff() : devBar(); return; }
+  labShown = true; store.set(LAB_SHOWN, 1); devStart(true);
+});
+againBtn.addEventListener('click', e => { e.stopPropagation(); if (state === 'over' && st > OVER_READY) restart(); });
+// Inicio: back to the cover (a won pose at random), where the album is (Mau, 15 dic 2026).
+const homeBtn = document.getElementById('home');
+function goHome() {
+  if (state !== 'over' || st <= OVER_READY) return;
+  const won = wonPoses(best), id = won[Math.floor(Math.random() * won.length)];
+  firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0);
+  restart(true); enterCover(id);
+}
+homeBtn.addEventListener('click', e => { e.stopPropagation(); goHome(); });
+homeBtn.addEventListener('pointerdown', e => e.stopPropagation());
+function restart(quiet) {
+  chargeStop(); coverK = 0; coverEl.hidden = true; stage.classList.remove('covering'); waiting = null; idleFor = 0;
+  againBtn.blur();
+  for (const a of overEl.getAnimations({ subtree: true })) if (a.effect.target !== overEl) a.cancel();
+  overEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { overEl.hidden = true; };
+  stage.classList.remove('ended');
+  for (const p of plats) world.remove(p.g);
+  plats = []; kinds = []; cur = 0; combo = 0; landed = 0; maxCombo = 0; centres = 0; startBest = best; gotNow = [];
+  runs.length = 0; for (const m of [...temps]) env.remove(m); sinceLive = 0; liveGap = 7; lastLive = nextLive = null; slide = glide = bounce = null;
+  document.getElementById('hud').removeAttribute('aria-hidden');
+  score = 0; pieceN = lab?.from ?? 0; seenNow.clear(); seenBefore = new Set(store.get(SEEN, ['caja'])); hideNote();
+  for (let i = 0; i < 3; i++) pushPlat(false);
+  scoreEl.textContent = fmt(score); fitHud(); scoreEl.classList.remove('gold'); bestEl.classList.remove('rec'); showBest();
+// The HUD number keeps its size until it would reach the sound button (centred, so both sides keep room for it), then shrinks.
+function fitHud() {
+  scoreEl.style.fontSize = '';
+  const room = innerWidth - 168, wide = scoreEl.scrollWidth; // the ink stroke draws past the measured box
+  if (wide > room) scoreEl.style.fontSize = parseFloat(getComputedStyle(scoreEl).fontSize) * room / wide + 'px';
+}
+addEventListener('resize', () => fitHud());
+  placeCat(plats[0].g.position.clone()); camAt.copy(camGoal);
+  cat.rig.rotation.set(0, 0, 0); cat.root.scale.setScalar(1);
+  state = 'drop'; st = 0; jump = { vy: 0 }; cat.root.position.y = standY + 5; if (!quiet) sfx.drop();
+}
+
+/* ---------- jump ---------- */
+const SPEED = 3.1, MAXHOLD = 1.5;
+let state = 'drop', st = 0, hold = 0, jump = { vy: 0 }, firstJump = true;
+let slide = null, glide = null, bounce = null; // living pieces: ice slide, cushion glide, jelly bounce
+function press() {
+  unlock();
+  if (state === 'over') { if (st > OVER_READY) restart(); return; }
+  if (state !== 'idle' || glide || bounce) return;
+  endWait(); // on ice you can charge while still sliding
+  state = 'charge'; st = 0; hold = 0; chargeStart(MAXHOLD);
+  if (firstJump) hint.classList.add('gone');
+}
+function release() {
+  if (state !== 'charge') return;
+  chargeStop(); firstJump = false;
+  // On the chair and the lazy susan the jump goes where the cat looks; from the balloon crate it carries further.
+  const pc = plats[cur], dist = SPEED * hold * (pc.boost?.() ?? 1), p0 = cat.root.position.clone();
+  const dir = pc.aim ? new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)) : dirTo();
+  launchTo(p0.clone().addScaledVector(dir, dist), dir);
+  sfx.jump(hold / MAXHOLD);
+}
+function launchTo(end, dir, o = {}) {
+  const p0 = cat.root.position.clone(), dist = Math.hypot(end.x - p0.x, end.z - p0.z);
+  const onNext = inside(plats[cur + 1], end.x, end.z), onCur = !onNext && inside(plats[cur], end.x, end.z);
+  const target = onNext ? plats[cur + 1] : onCur ? plats[cur] : plats[cur + 1];
+  end.y = onNext || onCur ? topAt(target, end.x, end.z) : target.h;
+  jump = { p0, end, T: .42 + dist * .045, peak: .75 + dist * .24, onNext, onCur, dir, ...o };
+  state = 'air'; st = 0;
+}
+// On the end card only the button or the veil outside it starts again; taps on the card itself do nothing.
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || bot || (state === 'over' && e.target.closest('.sheet'))) return; e.preventDefault(); press(); });
+addEventListener('pointerup', () => { if (!bot) release(); });
+addEventListener('pointercancel', () => { if (!bot) release(); });
+addEventListener('keydown', e => { if (bot || e.target.closest?.('.lab-panel')) return; if (state === 'cover' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); play(); return; } if ((e.code === 'Space' || (e.code === 'Enter' && state === 'over')) && !e.repeat) { e.preventDefault(); press(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' && !bot) release(); });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key === 'Tab' && state === 'over' && !e.target.closest?.('.lab-panel')) { e.preventDefault(); { const f = [homeBtn, againBtn, muteBtn], i = f.indexOf(document.activeElement); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } } });
+document.addEventListener('gesturestart', e => e.preventDefault());
+// Leaving the app while charging must not leave the hum on.
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'charge') { chargeStop(); state = 'idle'; st = 0; } });
+
+const AIR_STAND = [
+  [0, { ext: .9, pitch: -.05, arch: -.1, stretch: 1.12, hA: .35, hK: .1, arms: -2.5, elbow: .15, splay: .4, tailA: -.4, tailBend: .04 }],
+  [.3, { ext: 0, pitch: .05, arch: .15, stretch: 1.02, hA: -1.15, hK: 1.9, arms: -2.1, elbow: 1.4, splay: .25, tailA: -.2, tailBend: .05 }],
+  [.6, { ext: 0, pitch: .1, arch: .1, stretch: 1, hA: -1.2, hK: 2.0, arms: -1.2, elbow: .3, splay: 1.25, tailA: .2, tailBend: .08 }],
+  [.85, { ext: 0, pitch: .12, arch: 0, stretch: 1, hA: -.45, hK: .55, arms: -.7, elbow: .2, splay: 1.05, tailA: .5, tailBend: .1 }],
+  [1, { ext: 0, pitch: .15, arch: .05, stretch: 1, hA: -.15, hK: .3, arms: -.4, elbow: .4, splay: .6, tailA: .7, tailBend: .12 }],
+];
+function airPose(k) {
+  let i = 0; while (i < AIR_STAND.length - 2 && k > AIR_STAND[i + 1][0]) i++;
+  const [k0, a] = AIR_STAND[i], [k1, b] = AIR_STAND[i + 1], u = Math.min(1, Math.max(0, (k - k0) / (k1 - k0))), e = u * u * (3 - 2 * u), o = {};
+  for (const key in a) o[key] = a[key] + (b[key] - a[key]) * e;
+  return o;
+}
+
+// Lean sign: +1 falls forward (over the far side), -1 backward (landed short).
+const leanOf = (nx, nz) => Math.sign(nx * jump.dir.x + nz * jump.dir.z) || 1;
+function slip(o, pos, top) {
+  cat.root.position.set(pos.x, top, pos.z);
+  Object.assign(jump, { out: new THREE.Vector3(o.nx, 0, o.nz), lean: leanOf(o.nx, o.nz), edgeY: top });
+  state = 'slip'; st = 0; cat.setMood('wow', 2); sfx.wobble();
+  cat.p.gH = 1; cat.p.squash = .85; cat.p.crouch = .45;
+}
+function bonk(o, pos) {
+  cat.root.position.set(pos.x + o.nx * o.depth, pos.y, pos.z + o.nz * o.depth);
+  Object.assign(jump, { vh: new THREE.Vector3(o.nx, 0, o.nz).multiplyScalar(.9), vy: .5, spin: leanOf(o.nx, o.nz) });
+  state = 'fall'; st = 0; cat.setMood('dizzy', 2.2); cat.p.squash = .7; sfx.bonk(); buzz(25);
+}
+function toFloor(y = 0) {
+  cat.root.position.y = y; state = 'floor'; st = 0; cat.setMood('dizzy', 1.6);
+  cat.p.squash = .6; cat.p.crouch = .9; cat.p.gH = 1;
+  if (jump.spin === undefined) jump.spin = 1;
+  sfx.thud(); dust(cat.root.position, 9); buzz(30);
+}
+function landPose() { Object.assign(cat.p, { squash: .8, crouch: .55, arch: .3, ext: 0, stretch: 1, gH: 1, arms: -1.2, elbow: .9, pitch: .3 }); }
+function land() {
+  const j = jump, pl = j.onCur ? plats[cur] : plats[cur + 1]; landPose(); standY = j.end.y; squish(pl);
+  sfx.land(); dust(cat.root.position, 5); buzz(8);
+  if (j.onCur) { state = 'land'; st = 0; combo = 0; living(pl, j); return; }
+  cur++; landed++;
+  // Points from the centre outward (Mau, 15 dic 2026): Centro 5 (x2, x3... in a row), Bien 2, Orilla 1.
+  let hit = j.onNext;
+  // The cushion eases a near-centre landing into the middle, and it counts as Centro.
+  if (pl.magnet && hit.d >= .2 && hit.d < pl.magnet) { glide = { from: cat.root.position.clone(), t: 0 }; hit = { ...hit, d: 0, edge: 1 }; }
+  const u = hit.d / (hit.d + hit.edge), at = glide ? new THREE.Vector3(pl.g.position.x, standY, pl.g.position.z) : new THREE.Vector3(cat.root.position.x, standY, cat.root.position.z);
+  const over = cat.root.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+  if (hit.d < .2) {
+    combo++; centres++; maxCombo = Math.max(maxCombo, combo); const pts = 5 * combo;
+    if (!lab && !wonPieces.has(pl.kind) && gotNow.length < 2) { wonPieces.add(pl.kind); gotNow.push(pl.kind); store.set(PIECES, [...wonPieces]); note(nameOf(pl.kind), 'Al álbum', 'album'); }
+    say(combo > 1 ? `Centro por ${combo}, ${pts} puntos` : `Centro, ${pts} puntos`);
+    cat.setMood('happy', 1); sfx.perfect(combo); buzz(18); bullseye(at, combo); j.cheer = true;
+    popText('+' + fmt(pts), over, 'big'); flash(combo);
+    setScore(score + pts, true);
+  } else if (u < .5) {
+    combo = 0; dropTag(); ring(at, .55); popText('+2', over); sfx.good(); setScore(score + 2);
+  } else { combo = 0; dropTag(); popText('+1', over, 'small'); setScore(score + 1); }
+  pushPlat(); yawGoal = yawOf(dirTo()); aim();
+  yaw = yawGoal + Math.atan2(Math.sin(yaw - yawGoal), Math.cos(yaw - yawGoal)); // the chair and the tray pile up whole turns: take the short way round
+  if (hit.edge < .16 && !pl.slide) { state = 'teeter'; st = 0; cat.setMood('wow', 1.1); j.lean = Math.sign(hit.dx * j.dir.x + hit.dz * j.dir.z) || 1; sfx.wobble(); }
+  else { state = 'land'; st = 0; }
+  living(pl, j);
+}
+// What a living piece does under the cat. The chair starts spinning again on every landing; the rest only once.
+function living(pl, j) {
+  if (pl.start && (!pl.started || pl.aim)) { pl.started = true; pl.start(); }
+  if (pl.bounce) bounce = { t: .16, off: cat.root.position.clone().sub(pl.g.position).setY(0) };
+  if (pl.slide) { slide = { v: j.dir.clone().setY(0).normalize().multiplyScalar(pl.slide * 3.2) }; cat.setMood('wow', 1.2); }
+}
+// Living pieces each frame: ride, glide, slide, bounce, and the ways they can end a game.
+const _v = new THREE.Vector3();
+function liveStep(dt, T) {
+  for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
+  for (const pl of plats) pl.tick?.(dt);
+  const pc = plats[cur], P = cat.root.position;
+  if (glide) {
+    glide.t += dt; const u = glide.t < .05 ? 0 : Math.min(1, (glide.t - .05) / .35), e = u * u * (3 - 2 * u);
+    P.x = glide.from.x + (pc.g.position.x - glide.from.x) * e; P.z = glide.from.z + (pc.g.position.z - glide.from.z) * e;
+    if (u >= 1) glide = null;
+  }
+  if (slide && RIDE.has(state)) {
+    P.addScaledVector(slide.v, dt); slide.v.multiplyScalar(Math.exp(-dt * 3.2));
+    if (state !== 'charge') Object.assign(T, { crouch: .3, pitch: -.18, arch: -.1, arms: -1.1, splay: 1.1, elbow: .2, tailA: .9, earBack: .5, pupil: 1.5 });
+    const h = inside(pc, P.x, P.z);
+    if (!h || h.edge < .03) { const n = slide.v.clone().normalize(); slide = null; slip({ nx: n.x, nz: n.z }, P, topAt(pc, P.x, P.z)); }
+    else if (slide.v.length() < .06) { slide = null; if (h.edge < .16) { state = 'teeter'; st = 0; jump.lean = 1; cat.setMood('wow', 1.1); sfx.wobble(); } }
+  }
+  if (bounce && RIDE.has(state)) {
+    bounce.t -= dt;
+    if (bounce.t <= 0) {
+      // The jelly throws the cat to the next piece; landing off its centre throws it off course as much.
+      const nx = plats[cur + 1].g.position, end = new THREE.Vector3(nx.x, 0, nx.z).addScaledVector(bounce.off, 1.2), dir = end.clone().sub(P).setY(0).normalize();
+      bounce = null; chargeStop(); cat.setMood('happy', 1.2); sfx.jump(.8);
+      launchTo(end, dir, { T: .85, peak: 1.7 }); return;
+    }
+  }
+  if (!RIDE.has(state)) return;
+  // The box opened under the cat: it drops inside.
+  if (pc.opened && !pc.sunk) { pc.sunk = true; chargeStop(); slide = glide = bounce = null; state = 'sink'; st = 0; jump.vy = 0; cat.setMood('wow', 1.5); sfx.fall(); return; }
+  // The book slammed shut: thrown into the air.
+  if (pc.closed && !pc.thrown) { pc.thrown = true; chargeStop(); jump.vh = _v.set(1.1, 0, (Math.random() - .5) * .8).clone(); jump.vy = 8; jump.spin = 1; state = 'fall'; st = 0; cat.setMood('dizzy', 2.4); sfx.bonk(); buzz(25); return; }
+  // The balloons popped with the cat still on the crate.
+  if (pc.state === 'pop' || pc.state === 'falling') { chargeStop(); state = 'doomed'; st = 0; cat.setMood('wow', 3); sfx.fall(); }
+}
+
+function step(dt) {
+  st += dt;
+  const T = { ...REST };
+  // A pose may sway the body (ctx.turn); it eases back when the pose ends.
+  const turnTo = state === 'cover' ? coverCtx.turn : state === 'idle' && waiting ? waitCtx.turn : 0;
+  poseTurn += ((turnTo || 0) - poseTurn) * (1 - Math.exp(-dt * 8));
+  if (state === 'cover') { coverCtx.yaw = yaw; cover.tick?.(st, coverCtx, dt); Object.assign(T, cover.pose(st, coverCtx)); }
+  else if (state === 'coverOut') {
+    // Jugar: the cat gets up, the camera opens out to the game's view, the next pieces grow in.
+    const u = Math.min(1, st / COVER_OUT);
+    if (u < .2) Object.assign(T, cover.pose(st, coverCtx)); else Object.assign(T, { arms: .04, elbow: .12 });
+    yaw += wrapA(yawGoal - yaw) * (1 - Math.exp(-dt * 5));
+    coverK = 1 - (u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+    if (u > .45) for (const pl of plats) delete pl.coverWait;
+    if (u > .5) stage.classList.remove('covering');
+    if (u >= 1) { state = 'idle'; st = 0; coverK = 0; coverEl.hidden = true; idleFor = 0; }
+  } else if (state === 'idle') {
+    T.headYaw = Math.sin(cat.t * .45) * .22; T.headTilt = Math.sin(cat.t * .8) * .06; T.headPitch = -.06;
+    Object.assign(T, { arms: .04, elbow: .12, splay: 0 });
+    // Left alone 3 to 4 minutes on a plain piece, the cat does one of its won poses until you touch.
+    idleFor += dt;
+    if (!waiting && idleFor > waitAt && !plats[cur].start && !slide && !glide && !bounce) startWait();
+    if (waiting) { waitCtx.yaw = yaw; waiting.tick?.(idleFor, waitCtx, dt); Object.assign(T, waiting.pose(idleFor, waitCtx)); }
+  } else if (state === 'charge') {
+    hold = Math.min(hold + dt, MAXHOLD);
+    const k = hold / MAXHOLD, e = 1 - (1 - Math.min(hold / .45, 1)) ** 2;
+    Object.assign(T, { crouch: .7 * e + .12 * k, pitch: .28 * e, arch: .2 * e, arms: 1.55 * e, elbow: .25 + .35 * e, splay: .2 * e, wiggle: Math.max(0, k * 1.2 - .1), earBack: .8 * e, headPitch: -.15 * e, tailA: .02, tailBend: .03, tailWag: 0, tailTwitch: .12 * e, pupil: 1 + .45 * e, squash: 1 - .04 * k });
+  } else if (state === 'air') {
+    const j = jump, hit = j.onNext || j.onCur, k = hit ? Math.min(st / j.T, 1) : st / j.T;
+    // A miss keeps the same arc past its end, down toward the floor.
+    const pos = j.p0.clone().lerp(j.end, k); pos.y = THREE.MathUtils.lerp(j.p0.y, j.end.y, k) + j.peak * 4 * k * (1 - k);
+    Object.assign(T, airPose(Math.min(k, 1)), { gH: 0, earBack: .45 * (1 - Math.min(k, 1)), pupil: 1.25 });
+    if (hit) { cat.root.position.copy(pos); if (k >= 1) land(); }
+    else {
+      const prevY = cat.root.position.y; let done = false;
+      for (const pl of plats) {
+        const top = topAt(pl, pos.x, pos.z);
+        const rim = overlap(pl, pos.x, pos.z, .2);
+        if (rim && pos.y <= top && prevY >= top - .02) { slip(rim, pos, top); done = true; break; }
+        const side = overlap(pl, pos.x, pos.z, BODY);
+        if (side && pos.y < top - .02) { bonk(side, pos); done = true; break; }
+      }
+      if (!done) { cat.root.position.copy(pos); if (pos.y <= 0) toFloor(); }
+    }
+  } else if (state === 'slip') {
+    const j = jump, u = Math.min(st / .75, 1), w = Math.sin(st * 16);
+    Object.assign(T, { pitch: j.lean * (.25 + u * .55), crouch: .2, arch: -.15, paddle: 1, arms: -1.6 + w * 1.2, elbow: .3, splay: 1.1, tailA: .3 + w * .6, tailWag: .5, earBack: .8, headPitch: j.lean * -.3, pupil: 1.5 });
+    cat.root.position.y = j.edgeY;
+    if (st > .75) { state = 'fall'; st = 0; Object.assign(j, { vy: 1.2, vh: j.out.clone().multiplyScalar(1.3), spin: j.lean }); sfx.fall(); }
+  } else if (state === 'land') {
+    // After a centre: both arms up for a moment.
+    if (jump.cheer && st > .08) { const c = Math.sin(Math.min(1, (st - .08) / .5) * Math.PI); Object.assign(T, { arms: -2.7 * c, elbow: .2, splay: .5 * c, earBack: 0, headPitch: -.2 * c, tailA: .5 + .4 * c, tailWag: .3 * c }); }
+    if (st > (jump.cheer ? .62 : .4)) { state = 'idle'; st = 0; jump.cheer = false; }
+  } else if (state === 'teeter') {
+    const L = jump.lean, f = Math.max(0, 1 - st / 1.25), w = Math.sin(st * 6.5);
+    Object.assign(T, { pitch: L * (.3 * f + w * .1 * f), roll: Math.sin(st * 4) * .05 * f, arch: -.1 * f, crouch: .25 * f, paddle: f > .15 ? f : 0, tailA: .25 + w * .5 * f, tailBend: .12, tailWag: .25 * f, earBack: .35 * f, headPitch: L * -.15 * f });
+    if (st > 1.25) { state = 'idle'; st = 0; }
+  } else if (state === 'fall') {
+    const j = jump;
+    j.vy -= 20 * dt; cat.root.position.y += j.vy * dt; cat.root.position.addScaledVector(j.vh, dt);
+    for (const pl of plats) {
+      const o = overlap(pl, cat.root.position.x, cat.root.position.z, BODY);
+      if (o && cat.root.position.y < topAt(pl, cat.root.position.x, cat.root.position.z) - .02) {
+        cat.root.position.x += o.nx * o.depth; cat.root.position.z += o.nz * o.depth;
+        const into = j.vh.x * o.nx + j.vh.z * o.nz; if (into < 0) { j.vh.x -= into * o.nx; j.vh.z -= into * o.nz; }
+      }
+    }
+    cat.rig.rotation.x += (j.spin * 1.35 - cat.rig.rotation.x) * (1 - Math.exp(-dt * 6));
+    Object.assign(T, { arms: -1.8 + Math.sin(st * 20) * 1.4, elbow: .4 + Math.cos(st * 20) * .4, gH: 0, hA: 1 + Math.cos(st * 22) * .6, hK: .3, arch: -.2, tailWag: .4, earBack: .6, splay: .6, pupil: 1.5 });
+    keepOut();
+    if (cat.root.position.y <= 0) toFloor();
+  } else if (state === 'floor') {
+    // Dizzy on the floor for a moment (Mau: 150 ms), then it vanishes in a puff.
+    cat.rig.rotation.x += (jump.spin * 1.4 - cat.rig.rotation.x) * (1 - Math.exp(-dt * 12));
+    Object.assign(T, { crouch: .7, arch: .2, roll: Math.sin(st * 5) * .15, earBack: .6, headTilt: Math.sin(st * 4) * .3, tailA: 0, tailBend: 0, arms: -.6, splay: .8, gH: 0, hA: .6, hK: .4 });
+    keepOut();
+    if (st > .15) { state = 'poof'; st = 0; combo = 0; cat.rig.updateMatrixWorld(true); poof(cat.rig.localToWorld(new THREE.Vector3(0, .35, 0))); sfx.poof(); }
+  } else if (state === 'poof') {
+    Object.assign(T, { crouch: .7, arch: .2, earBack: .6, arms: -.6, splay: .8, gH: 0, hA: .6, hK: .4 });
+    cat.root.scale.setScalar(Math.max(.001, 1 - st / .14));
+    // Like the original: a fall ends the game (Mau, 15 dic 2026). The card shows the points; a tap starts again from 0.
+    if (st > .55) { state = 'over'; st = 0; cat.root.scale.setScalar(.001); showOver(); }
+  } else if (state === 'over') {
+    cat.root.scale.setScalar(.001);
+  } else if (state === 'sink') {
+    // Into the opened box: only the head sticks out, dizzy, then the puff.
+    const floorY = plats[cur].g.position.y + .06;
+    if (cat.root.position.y > floorY) { jump.vy -= 18 * dt; cat.root.position.y = Math.max(floorY, cat.root.position.y + jump.vy * dt); Object.assign(T, { arms: -2.7, splay: .6, elbow: .2, earBack: .8, gH: 0, hA: .2, pupil: 1.5 }); st = 0; }
+    else { if (st < dt * 1.5) { cat.setMood('dizzy', 2); sfx.thud(); } Object.assign(T, { crouch: .2, arms: -.4, headTilt: Math.sin(st * 4) * .3, earBack: .7 }); }
+    if (cat.root.position.y <= floorY && st > .8) { state = 'poof'; st = 0; combo = 0; cat.rig.updateMatrixWorld(true); poof(cat.rig.localToWorld(new THREE.Vector3(0, .35, 0))); sfx.poof(); }
+  } else if (state === 'doomed') {
+    // Riding the falling crate; when it hits the floor the cat is thrown off.
+    const pc = plats[cur];
+    cat.root.position.y = topAt(pc, cat.root.position.x, cat.root.position.z);
+    Object.assign(T, { arms: -2.6, splay: .9, elbow: .2, earBack: .9, tailA: 1, pupil: 1.6, crouch: .2 });
+    if (pc.state === 'down') { jump.vh = new THREE.Vector3(Math.random() - .5, 0, Math.random() - .5).normalize().multiplyScalar(.9); jump.vy = 4; jump.spin = 1; state = 'fall'; st = 0; cat.setMood('dizzy', 2.2); sfx.bonk(); buzz(25); }
+  } else if (state === 'drop') {
+    // Falls from the sky onto the piece, arms open (also how every game starts).
+    jump.vy -= 30 * dt; cat.root.position.y += jump.vy * dt;
+    Object.assign(T, airPose(.85), { gH: 0, arms: -2.4, elbow: .2, splay: .9, earBack: .5, pupil: 1.3 });
+    if (cat.root.position.y <= standY) {
+      cat.root.position.y = standY; state = 'land'; st = 0;
+      landPose(); cat.p.squash = .7; cat.p.crouch = .6; dust(cat.root.position); sfx.land(); buzz(10); squish(plats[cur]);
+    }
+  }
+  liveStep(dt, T);
+  if ((state === 'idle' || state === 'land') && !plats[cur].aim) yaw += (yawGoal - yaw) * (1 - Math.exp(-dt * 7));
+  cat.root.rotation.y = yaw + poseTurn;
+  if (state !== 'poof' && state !== 'over') cat.root.scale.setScalar(Math.min(1, cat.root.scale.x + dt * 5));
+  cat.update(dt, T);
+  // Never through the floor: rest the lowest point of the body on it.
+  if (state === 'fall' || state === 'floor' || state === 'poof') {
+    catBox.setFromObject(cat.rig);
+    // Any part of the body touching the floor ends the fall, so falling backward (back or tail first)
+    // vanishes as fast as falling forward instead of hanging in 'fall' (Mau, 15 dic 2026).
+    if (state === 'fall') { if (catBox.min.y < 0) toFloor(cat.root.position.y - catBox.min.y); }
+    else cat.root.position.y = Math.max(0, cat.root.position.y - catBox.min.y);
+  }
+  // Soft pieces: sink under the landing and spring back; the cat's feet ride the top.
+  for (const pl of plats) if (pl.sq !== undefined) {
+    pl.sq += dt; const s = pl.soft / .594 * Math.exp(-6 * pl.sq) * Math.sin(16 * pl.sq);
+    if (pl.sq > 1.1) { delete pl.sq; pl.g.scale.set(1, 1, 1); } else pl.g.scale.set(1 + s * .4, 1 - s, 1 + s * .4);
+  }
+  // Feet on the piece's top as it is now: soft ones sink, the jelly wobbles, the crate rises.
+  if (RIDE.has(state)) { const pc = plats[cur], P = cat.root.position; P.y = pc.g.position.y + topAt(pc, P.x, P.z) * pc.g.scale.y; }
+  // New pieces grow in with a little overshoot. Only soft ones give, and only on landing.
+  for (const pl of plats) if (pl.grow !== undefined && pl.grow < 1 && !pl.coverWait) { pl.grow = Math.min(1, pl.grow + dt * 3.5); const g = pl.grow, b = 1 + Math.sin(g * Math.PI) * .12; pl.g.scale.set(g * b, g, g * b); }
+  effects(dt);
+}
+
+/* ---------- the cover and the poses of a long wait (js/cover.js) ---------- */
+const COVER_OUT = 1.3, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const coverEl = document.getElementById('cover'), zzEl = document.getElementById('zz');
+const coverAt = new THREE.Vector3(), coverOff = new THREE.Vector3(2.5, 3, 7);
+const poseCtx = () => ({ cat, yaw, camH: new THREE.Vector3(camOff.x, 0, camOff.z).normalize(), add: m => { world.add(m); temps.add(m); }, remove: m => env.remove(m) });
+let poseTurn = 0, cover = null, coverCtx = null, idleFor = 0, waitAt = 180 + Math.random() * 60, waiting = null, waitCtx = null;
+function enterCover(id) {
+  cover = POSES[id]; coverCtx = poseCtx();
+  coverCtx.camH = new THREE.Vector3(coverOff.x, 0, coverOff.z).normalize(); // the cover's own, closer camera
+  placeCat(plats[0].g.position.clone()); camAt.copy(camGoal);
+  yaw += .75; coverCtx.yaw = yaw; // three-quarters toward the camera, never straight at it
+  coverAt.copy(cat.root.position).add(new THREE.Vector3(0, cover.piece === 'almohada' ? .45 : .3, 0));
+  for (const pl of plats.slice(1)) { pl.g.scale.setScalar(.01); pl.grow = 0; pl.coverWait = true; }
+  state = 'cover'; st = 0; coverK = 1; cover.start?.(coverCtx);
+  document.getElementById('coverBest').textContent = best ? `Mejor ${fmt(best)}` : '';
+  coverEl.hidden = false; coverEl.classList.remove('out'); stage.classList.add('covering');
+}
+function play() {
+  if (state !== 'cover') return;
+  unlock(); sfx.jump?.(.3);
+  coverEl.classList.add('out'); coverCtx.leaving = true;
+  // Whatever the pose brought along (the butterfly) finishes on its own.
+  if (cover.tick) { const c = cover, ctx = coverCtx; runs.push((function* () { let t = 0; while (ctx.bf) { const dt = yield; t += dt; c.tick(t, ctx, dt); } })()); }
+  state = 'coverOut'; st = 0;
+}
+document.getElementById('play').addEventListener('click', e => { e.stopPropagation(); play(); });
+// Álbum and Tu gato, from the cover: what you've won, and what the cat wears (it changes behind the sheet).
+const albumBtn = document.getElementById('albumBtn'), catBtn = document.getElementById('catBtn');
+function openSheet(mode, from) {
+  if (state !== 'cover') return;
+  coverEl.classList.add('browsing');
+  import('./album.js').then(({ openAlbum }) => openAlbum({
+    best, centres: totalCentres(), intro: INTRO, nameOf, won: wonPieces, seen: new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(),
+    setCoat: id => { store.set(COAT, id); redress(); }, setAcc: id => { store.set(ACC, id); redress(); },
+    onClose: () => { coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
+  }, mode));
+}
+for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', e => { e.stopPropagation(); openSheet(m, b); });
+}
+document.getElementById('play').addEventListener('pointerdown', e => e.stopPropagation());
+function startWait() {
+  const won = wonPoses(best), id = won[Math.floor(Math.random() * won.length)];
+  waiting = POSES[id]; waitCtx = poseCtx(); waiting.start?.(waitCtx);
+}
+// Any touch ends the pose: the cat gets up into the charge; the butterfly flies off.
+function endWait() {
+  idleFor = 0; waitAt = 180 + Math.random() * 60;
+  if (!waiting) return;
+  const w = waiting, ctx = waitCtx; waiting = null; ctx.leaving = true;
+  if (w.tick) runs.push((function* () { let t = 0; while (ctx.bf) { const dt = yield; t += dt; w.tick(t, ctx, dt); } })());
+}
+// The siesta's little z's float up from the cat's head.
+let zzT = 0;
+function zzStep(dt) {
+  const on = (state === 'cover' && cover?.zz) || (state === 'idle' && waiting?.zz);
+  if (!on) { zzEl.style.opacity = 0; return; }
+  zzT += dt; const z = (zzT % 1.6) / 1.6, v = cat.root.position.clone().add(new THREE.Vector3(0, 1.15, 0)).project(cam);
+  zzEl.style.opacity = Math.sin(z * Math.PI);
+  zzEl.style.left = (v.x * .5 + .5) * stage.clientWidth + 18 + z * 24 + 'px';
+  zzEl.style.top = (-v.y * .5 + .5) * stage.clientHeight - z * 40 + 'px';
+  zzEl.style.fontSize = 16 + z * 14 + 'px';
+}
+
+/* ---------- start: the cat drops in from the sky ---------- */
+placeCat(plats[0].g.position.clone());
+resize(); camAt.copy(camGoal);
+if (coverId) enterCover(coverId);
+else { cat.root.position.y = standY + 5; setTimeout(() => sfx.drop(), 0); }
+const _at = new THREE.Vector3(), _off = new THREE.Vector3();
+let last = performance.now(), speed = 1, frames = 0; // speed: the lab's bot runs several fixed steps per drawn frame
+function loop(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, .05)); last = now; // the first frame can come stamped before `last`
+  if (speed > 1) for (let i = 0; i < speed; i++) { step(1 / 60); window.__game.onStep?.(1 / 60); }
+  else { step(dt); window.__game.onStep?.(dt); }
+  if (kick > 0) kick = Math.max(0, kick - dt * 3.2);
+  frustum();
+  camAt.lerp(camGoal, 1 - Math.exp(-dt * 4));
+  // The cover: a close, low three-quarter view on the cat that opens out to the game's (coverK 1 to 0).
+  _at.copy(camAt).lerp(coverAt, coverK); _off.copy(camOff).lerp(coverOff, coverK).setLength(camOff.length());
+  cam.position.copy(_at).add(_off); cam.lookAt(_at);
+  sun.position.copy(_at).add(new THREE.Vector3(3, 10, 5)); sun.target.position.copy(_at);
+  zzStep(dt);
+  if (speed === 1 || (frames = (frames + 1) % 4) === 0) renderer.render(scene, cam); // the bot draws one frame in four
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.documentElement.classList.add('ready');
+
+// For test scripts only.
+// The lab's bot (js/bot.js) drives the game from here, and test scripts read it.
+window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() { return pieceN; }, press, release, restart, SPEED, MAXHOLD, set speed(v) { speed = v; }, get lab() { return lab; }, set lab(v) { lab = v; },
+  // The Lab's choices: saved, and used from the next game on. bot(on): while the bot plays, taps do nothing.
+  get labSet() { return labSet(); }, set labSet(v) { store.set(LAB_SET, v); if (devOn) lab = { ...v }; },
+  bot(on) { bot = on; devBar(); }, get muted() { return isMuted(); }, set muted(v) { setMuted(v); }, mute() { setMuted(true); },
+  off: () => devOff(), get best() { return best; },
+  // The Lab: any cover pose now (as when the game opens), or the long-wait pose now.
+  cover(id) { firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(); enterCover(id); },
+  waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses(Infinity))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
+  get glide() { return glide; }, get bounce() { return bounce; }, get slide() { return slide; },
+  get state() { return state; }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, setScore };
+
+// Test mode stays on between visits, with the Lab window as it was left.
+devBar();
+if (devOn) { lab = labSet(); restart(); loadLab().then(l => l.restore()); }

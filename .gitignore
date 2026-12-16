@@ -1,0 +1,14 @@
+# Only the game goes up (GitHub Pages): ideas, notes, tests and tools stay on this Mac.
+node_modules/
+.DS_Store
+dev/
+tools/
+package.json
+package-lock.json
+*.md
+# The repo's front page (and its pictures in readme/) does go up.
+!README.md
+# And its developer notes.
+!DESARROLLO.md
+.impeccable/
+.claude/
