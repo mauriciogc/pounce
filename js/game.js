@@ -5,6 +5,7 @@ import { look, CEL } from './look.js';
 import { Cat, REST } from './cat.js';
 import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
+import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
 import { POSES, wonPoses } from './cover.js';
 import { COLORS, ACCS, wear } from './wardrobe.js';
@@ -78,6 +79,14 @@ const shade = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.Shadow
 let plats = [], kinds = [], cur = 0, score = 0, combo = 0, landed = 0, maxCombo = 0, centres = 0;
 // Soft pieces sink when the cat lands, never while it charges (Mau, 15 dic 2026): how much each one gives.
 const SOFT = { puff: .22, cobijas: .13 };
+// The sound of a landing, by what the piece is made of (Mau, 16 dic 2026: «que suene cuando cae en algo metálico…
+// que los demás concuerden»; dev/nuevas.html). The new pieces say it themselves (mat); cardboard if nothing.
+const MAT = { lavadora: 'metal', bascula: 'metal', bote: 'metal', microondas: 'metal', frigobar: 'metal', estufa: 'metal',
+  libros: 'madera', huacal: 'madera', tele: 'madera', libro: 'madera', charola: 'madera',
+  puff: 'suave', canasta: 'suave', costal: 'suave', chiles: 'suave', cobijas: 'suave', tapete: 'suave', bolsa: 'suave', almohada: 'suave', silla: 'suave',
+  maleta: 'plastico', tambo: 'plastico', llantas: 'plastico', rejas: 'plastico', garrafon: 'plastico', sillas: 'plastico', sandia: 'plastico',
+  olla: 'loza', jardinera: 'loza', hielo: 'loza', gelatina: 'pastel' };
+onSound((name, arg) => sfx[name]?.(arg));
 // Living pieces (js/vivas.js) talk to the game through this env: effects, sounds, and whether the cat rides them.
 const RIDE = new Set(['idle', 'land', 'teeter', 'charge']);
 const runs = [], temps = new Set();
@@ -93,7 +102,19 @@ const env = {
   carry: (p, dA) => { const c = p.g.position, P = cat.root.position, dx = P.x - c.x, dz = P.z - c.z, co = Math.cos(dA), si = Math.sin(dA); P.x = c.x + dx * co + dz * si; P.z = c.z - dx * si + dz * co; if (state !== 'charge') yaw += dA; },
   sfx: name => sfx[name]?.(),
 };
-const make = k => { const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; return p; };
+const make = k => {
+  const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; p.mat ??= MAT[k.kind];
+  // Train, yarn ball and hammock move you along a line: lay that line along the way here (the next piece keeps it).
+  if (ALIGN[k.kind] && k.dir) {
+    const d = k.dir, a = ALIGN[k.kind] === 'x' ? Math.atan2(-d.z, d.x) : Math.atan2(d.x, d.z); p.g.rotation.y = a;
+    if (Math.abs(Math.sin(a)) > .5) for (const f of ['foot', 'space']) if (p[f]) p[f] = [p[f][1], p[f][0]];
+    if (Math.abs(Math.sin(a)) > .5 && p.hit.box) p.hit = { box: [p.hit.box[1], p.hit.box[0]] };
+  }
+  return p;
+};
+// Where a piece is now: the train's wagon and the yarn ball move their deck, and that is what you land on.
+const _ctr = new THREE.Vector3();
+const ctr = p => p.move && p.deck ? (p.deck.updateWorldMatrix(true, false), p.deck.getWorldPosition(_ctr)) : p.g.position;
 // One piece at a time (Mau, 15 dic 2026): the game starts with the box alone and every INTRO_EVERY pieces a new
 // kind joins, in INTRO order (plain and living ones in between), with a quick «Nuevo» note when it appears.
 // The new one is always the very next piece; after that it mixes with the others.
@@ -179,7 +200,9 @@ function addKind(first) {
   const k = { kind, isNew, cover: isCover, seed: (Math.random() * 1e9) | 0, pos: new THREE.Vector3() };
   if (!isCover) seenNow.add(kind);
   if (!first) {
-    const dir = firstDir || (Math.random() < .5 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1)); firstDir = null;
+    // After a piece that moves you along a line, the way goes on straight.
+    const dir = firstDir || (ALIGN[prev.kind] && prev.dir ? prev.dir.clone() : Math.random() < .5 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1)); firstDir = null;
+    k.dir = dir;
     const a = make(prev), b = make(k), more = Math.min(landed / 50, 1) * .6;
     k.pos = prev.pos.clone().addScaledVector(dir, reach(a, dir) + reach(b, dir) + .55 + Math.random() * (1.2 + more));
   }
@@ -201,7 +224,7 @@ const aim = () => camGoal.copy(plats[cur].g.position).lerp(plats[cur + 1].g.posi
 
 // The whole visible top of a piece counts (Mau, 15 dic 2026).
 function inside(p, x, z) {
-  const dx = x - p.g.position.x, dz = z - p.g.position.z;
+  const c = ctr(p), dx = x - c.x, dz = z - c.z;
   if (p.hit.r) { const d = Math.hypot(dx, dz); return d <= p.hit.r ? { d, edge: p.hit.r - d, dx, dz } : null; }
   if (p.hit.ell) { const [a, b] = p.hit.ell, u = Math.hypot(dx / a, dz / b); return u <= 1 ? { d: Math.hypot(dx, dz), edge: (1 - u) * Math.min(a, b), dx, dz } : null; }
   const [hx, hz] = p.hit.box;
@@ -211,7 +234,7 @@ function inside(p, x, z) {
 const topAt = (p, x, z) => (p.top ? p.top(x - p.g.position.x, z - p.g.position.z) : p.h);
 // Solid footprint of a piece: if (x, z) is within it (grown by m), the way out and how deep.
 function overlap(p, x, z, m) {
-  const dx = x - p.g.position.x, dz = z - p.g.position.z;
+  const c = ctr(p), dx = x - c.x, dz = z - c.z;
   const f = p.foot ? { box: p.foot } : p.hit.ell ? { box: p.hit.ell.map(v => v / .78) } : p.hit;
   if (f.r) { const d = Math.hypot(dx, dz); if (d >= f.r + m) return null; return { nx: d > 1e-4 ? dx / d : 1, nz: d > 1e-4 ? dz / d : 0, depth: f.r + m - d }; }
   const ox = f.box[0] + m - Math.abs(dx), oz = f.box[1] + m - Math.abs(dz);
@@ -521,7 +544,7 @@ function fitHud() {
 }
 addEventListener('resize', () => fitHud());
   placeCat(plats[0].g.position.clone()); camAt.copy(camGoal);
-  cat.rig.rotation.set(0, 0, 0); cat.root.scale.setScalar(1);
+  cat.rig.rotation.set(0, 0, 0); cat.rig.position.set(0, 0, 0); lounge = 0; cat.root.scale.setScalar(1);
   state = 'drop'; st = 0; jump = { vy: 0 }; cat.root.position.y = standY + 5; if (!quiet) sfx.drop();
 }
 
@@ -552,6 +575,8 @@ function launchTo(end, dir, o = {}) {
   const target = onNext ? plats[cur + 1] : onCur ? plats[cur] : plats[cur + 1];
   end.y = onNext || onCur ? topAt(target, end.x, end.z) : target.h;
   jump = { p0, end, T: .42 + dist * .045, peak: .75 + dist * .24, onNext, onCur, dir, ...o };
+  // Landing on a moving deck: the arc follows it while the cat flies.
+  if ((onNext || onCur) && target.move && target.deck) { jump.deckPl = target; jump.deckFrom = ctr(target).clone(); }
   state = 'air'; st = 0;
 }
 // On the end card only the button or the veil outside it starts again; taps on the card itself do nothing.
@@ -602,7 +627,7 @@ function toFloor(y = 0) {
 function landPose() { Object.assign(cat.p, { squash: .8, crouch: .55, arch: .3, ext: 0, stretch: 1, gH: 1, arms: -1.2, elbow: .9, pitch: .3 }); }
 function land() {
   const j = jump, pl = j.onCur ? plats[cur] : plats[cur + 1]; landPose(); standY = j.end.y; squish(pl);
-  sfx.land(); dust(cat.root.position, 5); buzz(8);
+  pl.land?.(); pl._dw = null; sfx.landOn(pl.mat); dust(cat.root.position, 5); buzz(8);
   if (j.onCur) { state = 'land'; st = 0; combo = 0; living(pl, j); return; }
   cur++; landed++;
   // Points from the centre outward (Mau, 15 dic 2026): Centro 5 (x2, x3... in a row), Bien 2, Orilla 1.
@@ -629,16 +654,24 @@ function land() {
 }
 // What a living piece does under the cat. The chair starts spinning again on every landing; the rest only once.
 function living(pl, j) {
-  if (pl.start && (!pl.started || pl.aim)) { pl.started = true; pl.start(); }
+  if (pl.start && (!pl.started || pl.aim)) { pl.started = true; pl.launched = false; pl.start(); }
   if (pl.bounce) bounce = { t: .16, off: cat.root.position.clone().sub(pl.g.position).setY(0) };
   if (pl.slide) { slide = { v: j.dir.clone().setY(0).normalize().multiplyScalar(pl.slide * 3.2) }; cat.setMood('wow', 1.2); }
 }
 // Living pieces each frame: ride, glide, slide, bounce, and the ways they can end a game.
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 function liveStep(dt, T) {
   for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
+  // The vacuum stops dead while you charge on it (like the chair); the fan lifts only with the cat on it.
+  for (const pl of plats) { if ('hold' in pl) pl.hold = pl === plats[cur] && state === 'charge'; if (pl.lifts) pl.riding = pl === plats[cur] && RIDE.has(state); }
   for (const pl of plats) pl.tick?.(dt);
   const pc = plats[cur], P = cat.root.position;
+  // Riding a moving deck (train, yarn ball, hammock, vacuum): the cat keeps its place on it and turns with it.
+  if (pc.deck && RIDE.has(state)) {
+    const m = pc.deck.updateWorldMatrix(true, false) ?? pc.deck.matrixWorld, a = _e.setFromRotationMatrix(m, 'YXZ').y;
+    if (pc._dw) { P.applyMatrix4(_m.copy(pc._dw).invert().premultiply(m)); if (state !== 'charge') yaw += wrapA(a - pc._da); }
+    pc._dw = (pc._dw || new THREE.Matrix4()).copy(m); pc._da = a;
+  } else if (pc.deck) pc._dw = null;
   if (glide) {
     glide.t += dt; const u = glide.t < .05 ? 0 : Math.min(1, (glide.t - .05) / .35), e = u * u * (3 - 2 * u);
     P.x = glide.from.x + (pc.g.position.x - glide.from.x) * e; P.z = glide.from.z + (pc.g.position.z - glide.from.z) * e;
@@ -661,6 +694,20 @@ function liveStep(dt, T) {
     }
   }
   if (!RIDE.has(state)) return;
+  // Toaster and jack-in-the-box: when they pop, the cat is thrown to the next piece (off course as much as it
+  // stood off the middle), the toast far, the spring high.
+  if (pc.fired && !pc.launched && (pc.kind === 'tostador' || pc.kind === 'sorpresa')) {
+    pc.launched = true; chargeStop(); slide = glide = bounce = null;
+    const nx = ctr(plats[cur + 1]), off = P.clone().sub(ctr(pc)).setY(0), end = new THREE.Vector3(nx.x, 0, nx.z).addScaledVector(off, 1), dir = end.clone().sub(P).setY(0).normalize();
+    cat.setMood('wow', 1.4); sfx.jump(1);
+    launchTo(end, dir, pc.kind === 'sorpresa' ? { T: 1.15, peak: 3.4 } : { T: .95, peak: 2.2 }); return;
+  }
+  // The alarm clock's last hop and the pressure cooker's third puff throw the cat off to one side.
+  if (pc.kick || (pc.kind === 'presion' && pc.blow && pc.puff >= 3)) {
+    chargeStop(); slide = glide = bounce = null;
+    Object.assign(jump, { vh: new THREE.Vector3(pc.side * 2.6, 0, (Math.random() - .5) * .6), vy: pc.kick ? 6 : 7, spin: 1 });
+    state = 'fall'; st = 0; cat.setMood('dizzy', 2.4); sfx.bonk(); buzz(25); return;
+  }
   // The box opened under the cat: it drops inside.
   if (pc.opened && !pc.sunk) { pc.sunk = true; chargeStop(); slide = glide = bounce = null; state = 'sink'; st = 0; jump.vy = 0; cat.setMood('wow', 1.5); sfx.fall(); return; }
   // The book slammed shut: thrown into the air.
@@ -690,7 +737,7 @@ function step(dt) {
     Object.assign(T, { arms: .04, elbow: .12, splay: 0 });
     // Left alone 3 to 4 minutes on a plain piece, the cat does one of its won poses until you touch.
     idleFor += dt;
-    if (!waiting && idleFor > waitAt && !plats[cur].start && !slide && !glide && !bounce) startWait();
+    if (!waiting && idleFor > waitAt && !plats[cur].start && !plats[cur].pomAt && !slide && !glide && !bounce) startWait();
     if (waiting) { waitCtx.yaw = yaw; waiting.tick?.(idleFor, waitCtx, dt); Object.assign(T, waiting.pose(idleFor, waitCtx)); }
   } else if (state === 'charge') {
     hold = Math.min(hold + dt, MAXHOLD);
@@ -701,13 +748,14 @@ function step(dt) {
     // A miss keeps the same arc past its end, down toward the floor.
     const pos = j.p0.clone().lerp(j.end, k); pos.y = THREE.MathUtils.lerp(j.p0.y, j.end.y, k) + j.peak * 4 * k * (1 - k);
     Object.assign(T, airPose(Math.min(k, 1)), { gH: 0, earBack: .45 * (1 - Math.min(k, 1)), pupil: 1.25 });
+    if (hit && j.deckPl) pos.addScaledVector(_v.copy(ctr(j.deckPl)).sub(j.deckFrom).setY(0), Math.min(k, 1));
     if (hit) { cat.root.position.copy(pos); if (k >= 1) land(); }
     else {
       const prevY = cat.root.position.y; let done = false;
       for (const pl of plats) {
         const top = topAt(pl, pos.x, pos.z);
         const rim = overlap(pl, pos.x, pos.z, .2);
-        if (rim && pos.y <= top && prevY >= top - .02) { slip(rim, pos, top); done = true; break; }
+        if (rim && pos.y <= top && prevY >= top - .02) { slip(rim, pos, top); if (pl.teeter) { pl.teeter(rim.nx, rim.nz); jump.tipPl = pl; } done = true; break; }
         const side = overlap(pl, pos.x, pos.z, BODY);
         if (side && pos.y < top - .02) { bonk(side, pos); done = true; break; }
       }
@@ -717,7 +765,7 @@ function step(dt) {
     const j = jump, u = Math.min(st / .75, 1), w = Math.sin(st * 16);
     Object.assign(T, { pitch: j.lean * (.25 + u * .55), crouch: .2, arch: -.15, paddle: 1, arms: -1.6 + w * 1.2, elbow: .3, splay: 1.1, tailA: .3 + w * .6, tailWag: .5, earBack: .8, headPitch: j.lean * -.3, pupil: 1.5 });
     cat.root.position.y = j.edgeY;
-    if (st > .75) { state = 'fall'; st = 0; Object.assign(j, { vy: 1.2, vh: j.out.clone().multiplyScalar(1.3), spin: j.lean }); sfx.fall(); }
+    if (st > .75) { state = 'fall'; st = 0; Object.assign(j, { vy: 1.2, vh: j.out.clone().multiplyScalar(1.3), spin: j.lean }); sfx.fall(); j.tipPl?.fallOff(); }
   } else if (state === 'land') {
     // After a centre: both arms up for a moment.
     if (jump.cheer && st > .08) { const c = Math.sin(Math.min(1, (st - .08) / .5) * Math.PI); Object.assign(T, { arms: -2.7 * c, elbow: .2, splay: .5 * c, earBack: 0, headPitch: -.2 * c, tailA: .5 + .4 * c, tailWag: .3 * c }); }
@@ -771,11 +819,12 @@ function step(dt) {
     Object.assign(T, airPose(.85), { gH: 0, arms: -2.4, elbow: .2, splay: .9, earBack: .5, pupil: 1.3 });
     if (cat.root.position.y <= standY) {
       cat.root.position.y = standY; state = 'land'; st = 0;
-      landPose(); cat.p.squash = .7; cat.p.crouch = .6; dust(cat.root.position); sfx.land(); buzz(10); squish(plats[cur]);
+      landPose(); cat.p.squash = .7; cat.p.crouch = .6; dust(cat.root.position); sfx.landOn(plats[cur].mat); buzz(10); squish(plats[cur]); plats[cur].land?.(); plats[cur]._dw = null;
     }
   }
   liveStep(dt, T);
   if ((state === 'idle' || state === 'land') && !plats[cur].aim) yaw += (yawGoal - yaw) * (1 - Math.exp(-dt * 7));
+  lounging(dt, T);
   cat.root.rotation.y = yaw + poseTurn;
   if (state !== 'poof' && state !== 'over') cat.root.scale.setScalar(Math.min(1, cat.root.scale.x + dt * 5));
   cat.update(dt, T);
@@ -797,6 +846,29 @@ function step(dt) {
   // New pieces grow in with a little overshoot. Only soft ones give, and only on landing.
   for (const pl of plats) if (pl.grow !== undefined && pl.grow < 1 && !pl.coverWait) { pl.grow = Math.min(1, pl.grow + dt * 3.5); const g = pl.grow, b = 1 + Math.sin(g * Math.PI) * .12; pl.g.scale.set(g * b, g, g * b); }
   effects(dt);
+}
+
+/* ---------- the cat tree: lying in its bed, playing with the pompom ---------- */
+// Mau (16 dic 2026): «cuando lo dejes un rato, que se acueste y juegue con la bola». Five seconds still on the cat
+// tree and the cat lies on its belly in the bed (the whole rig tips forward), chin over the edge toward the pompom,
+// and bats at it now and then; any touch gets it up (it eases back in .2 s while you charge).
+let lounge = 0, swatT = 0, swatNext = .6, swatHit = false;
+const liePose = (t, swat = 0) => ({ gH: 0, hA: .15, hK: .55 + Math.sin(t * 1.3) * .05, arms: -1.75, elbow: .5, splay: .15, headPitch: -1.05 + swat * .15, headYaw: 0, headTilt: Math.sin(t * .9) * .15, tailA: .1, tailBend: .3, tailWag: .3, earBack: swat * .3, pupil: 1.6, paw: swat * .6, squash: 1 + Math.sin(t * 1.6) * .015, crouch: 0, pitch: 0, arch: 0 });
+function lounging(dt, T) {
+  const pc = plats[cur], want = state === 'idle' && !!pc.pomAt && idleFor > 5 && !waiting;
+  if (!want && lounge === 0) return;
+  lounge = want ? Math.min(1, lounge + dt / .9) : Math.max(0, lounge - dt / .2);
+  const e = lounge * lounge * (3 - 2 * lounge);
+  let swat = 0;
+  if (want && lounge >= 1) {
+    swatT += dt; const c = swatT - swatNext;
+    if (c > 0 && c < .4) swat = Math.sin(c / .4 * Math.PI);
+    if (c > .2 && !swatHit) { swatHit = true; pc.bat(.7 + Math.random() * .5); if (Math.random() < .4) cat.setMood('happy', .6); }
+    if (c > .4) { swatNext = swatT + .4 + Math.random() * 1.1; swatHit = false; }
+  }
+  const L = liePose(cat.t, swat); for (const k in L) { const a = T[k] ?? REST[k]; T[k] = a + (L[k] - a) * e; }
+  cat.rig.rotation.x = 1.4 * e; cat.rig.position.set(0, .12 * e, -.32 * e);
+  if (pc.pomAt && lounge > 0) yaw += wrapA(Math.atan2(pc.pomAt[0], pc.pomAt[1]) - yaw) * (1 - Math.exp(-dt * 6)) * e;
 }
 
 /* ---------- the cover and the poses of a long wait (js/cover.js) ---------- */
@@ -919,7 +991,7 @@ window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() {
   cover(id) { firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(); enterCover(id); },
   waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses(Infinity))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
   get glide() { return glide; }, get bounce() { return bounce; }, get slide() { return slide; },
-  get state() { return state; }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, setScore };
+  get state() { return state; }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
 
 // Test mode stays on between visits, with the Lab window as it was left.
 devBar();

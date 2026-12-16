@@ -79,4 +79,30 @@ export const sfx = {
   tug() { tone({ type: 'triangle', f0: 200, f1: 150, t: .08, gain: .06 }); noise({ t: .05, gain: .04, f: 1500 }); },
   clap() { noise({ t: .22, gain: .3, f: 700, f1: 200, q: .5 }); tone({ f0: 140, f1: 50, t: .2, gain: .3 }); },
   spin() { tone({ type: 'triangle', f0: 300, f1: 700, t: .4, gain: .05 }); },
+  // Landing by what the piece is made of (Mau, 16 dic 2026: «sonido cuando cae en algo metálico… que concuerde»).
+  // carton is the plain land(); the rest are proposals in dev/nuevas.html, not used by the game yet.
+  landOn(mat = 'carton') { (LAND[mat] || LAND.carton)(); },
+  // Living pieces in dev/nuevas.html.
+  ring() { for (let i = 0; i < 14; i++) { tone({ type: 'triangle', f0: 1480, t: .05, gain: .045, at: i * .07 }); tone({ f0: 2210, t: .04, gain: .02, at: i * .07 + .02 }); } },
+  hiss(k = 1) { noise({ t: .25 + .2 * k, gain: .05 + .06 * k, f: 4200, f1: 2600, q: .7 }); if (k > 1.5) tone({ f0: 1900, f1: 2300, t: .4, gain: .03, vib: 30, vibF: 9 }); },
+  crank() { [0, 2, 4, 7, 4, 2].forEach((n, i) => pluck(1046 * 2 ** (n / 12), i * .2, .04, .25)); },
+  splat() { noise({ t: .12, gain: .12, f: 900, f1: 300, q: 1.5 }); },
+  toast() { tone({ type: 'square', f0: 300, f1: 200, t: .05, gain: .03 }); noise({ t: .05, gain: .1, f: 2500, q: 2, at: .02 }); },
+};
+
+// One landing per material: short and soft like land(), each with its own colour.
+const LAND = {
+  carton: () => sfx.land(),
+  // A tin: a dull tap and a short ring of three bell-like partials.
+  metal: () => { noise({ t: .05, gain: .18, f: 1800, q: 1.5 }); [[523, .07, .45], [1307, .04, .3], [2143, .025, .2]].forEach(([f, g, t]) => tone({ f0: f, f1: f * .99, t, gain: g })); tone({ f0: 160, f1: 90, t: .1, gain: .1 }); },
+  // Wood: a dry knock.
+  madera: () => { noise({ t: .05, gain: .2, f: 950, q: 3 }); tone({ f0: 210, f1: 150, t: .09, gain: .16 }); },
+  // Soft: a low «fump», no tone.
+  suave: () => { noise({ t: .22, gain: .22, f: 260, f1: 140, q: .5 }); },
+  // Plastic: hollow and a little higher than cardboard.
+  plastico: () => { noise({ t: .06, gain: .14, f: 700, q: 1.5 }); tone({ type: 'triangle', f0: 300, f1: 190, t: .11, gain: .1 }); },
+  // China and glass: a light clink.
+  loza: () => { noise({ t: .03, gain: .08, f: 3500, q: 2 }); tone({ f0: 2100, t: .14, gain: .05 }); tone({ f0: 2950, t: .1, gain: .03, at: .03 }); tone({ f0: 150, f1: 90, t: .08, gain: .08 }); },
+  // Cake: a creamy squelch.
+  pastel: () => { noise({ t: .16, gain: .16, f: 600, f1: 220, q: 2 }); tone({ f0: 110, f1: 60, t: .12, gain: .1 }); },
 };

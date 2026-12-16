@@ -33,6 +33,13 @@ const ABOUT = {
   almohada: 'Si caes cerca del centro, te acomoda.', gelatina: 'Te rebota sola a la siguiente.', fragil: 'La cinta se despega: no te quedes mucho.',
   libro: 'Se cierra y te avienta.', hielo: 'Resbalas un poco hacia adelante.', charola: 'Gira contigo: saltas hacia donde miras.',
   silla: 'Gira contigo: saltas hacia donde miras.', globo: 'Sube con globos… hasta que revientan.',
+  baul: 'Largo y bajito: de los fáciles.', sillon: 'De la abuela: el cojín se hunde un poquito.', papel: 'Doce rollos: suavecito.',
+  galletas: 'La lata azul donde se guardan los hilos.', buro: 'Con su lamparita, que tiembla.', cubeta: 'Roja y volteada.',
+  pastel: 'Tres pisos: cae entre las velitas.', rascador: 'Su mueble. Si te quedas, se acuesta a jugar.', pecera: 'Si te caes de la orilla, se lleva la tabla.',
+  platos: 'Chica y chueca: se sale un plato.', ventilador: 'El aire te levanta: carga flotando y llegas más lejos.', tostador: 'Salta el pan y te avienta lejos.',
+  sorpresa: 'El resorte te lanza muy alto.', hamaca: 'Te columpia: saltas desde donde vaya.', estambre: 'Rueda contigo hacia la siguiente.',
+  presion: 'Cada vapor te da un saltito; al tercero, fuera.', despertador: 'Suena, brinca y te avienta de lado.', tren: 'Va y viene: suelta del lado bueno.',
+  aspiradora: 'Gira en su lugar: saltas hacia donde miras.',
   // poses
   'p:caja': 'Sentado en su caja, esperando.', 'p:siesta': 'Cabecea en el cojín.', 'p:estira': 'Se estira de puntitas.',
   'p:mariposa': 'Sigue a una mariposa con la mirada.', 'p:cola': 'Se asoma a ver su cola.',
@@ -247,7 +254,9 @@ function airPose(k) {
 // Living pieces run their own reactions from js/vivas.js through a small host (the recipe book tugs and slams, the
 // fragile box loses its tape…); the cat hops off before the bad ending. Third pass (review, 15 dic 2026): the cat
 // waits far enough not to go through the piece, the arc clears tall pieces, it never turns to face you.
-const REAL = { fragil: 1, libro: 1, gelatina: 1, almohada: 1, hielo: 1 }; // start() is safe in the album
+const REAL = { fragil: 1, libro: 1, gelatina: 1, almohada: 1, hielo: 1, ventilador: 1, tostador: 1, despertador: 1, presion: 1 }; // start() is safe in the album
+// Pieces whose deck travels stay put in the album (the cat would be left in the air).
+const STILL = { tren: 1, estambre: 1 };
 function pieceScene(kind, locked) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const runs = [];
@@ -271,7 +280,7 @@ function pieceScene(kind, locked) {
   const fresh = () => { inner.remove(p.g); runs.length = 0; p = build(); inner.add(p.g); };
   const tick = (t, dt) => {
     for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
-    p.tick?.(dt);
+    if (!STILL[kind]) p.tick?.(dt);
     s.u += dt; const u = s.u, top = topNow(); let T = { ...REST, headYaw: Math.sin(t * .6) * .2, tailWag: .12 }, lift = 0, sq = 1, z = 0;
     if (react !== 'rise') p.g.position.y = 0;
     if (react === 'sink' || react === 'bounce') p.g.scale.y = 1;
@@ -286,7 +295,7 @@ function pieceScene(kind, locked) {
       s.y = (up ? top * (1 - (1 - k) ** 3) : top * (1 - k ** 3)) + .45 * Math.sin(Math.PI * k);
       cat.root.rotation.y = up ? -Math.PI / 2 : -Math.PI / 2 - Math.PI * smooth(k / .3); // turns away from you
       T = airPose(k);
-      if (k >= 1) { if (up) { go('land'); if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind]) fresh(); } }
+      if (k >= 1) { if (up) { go('land'); if (!locked) p.land?.(); if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind] || p.land) fresh(); } }
     } else { // landed: settle, then stand and look around; the piece reacts
       s.x = 0; s.y = top; cat.root.rotation.y = -Math.PI / 2;
       const r = s.ph === 'land' ? u : u + .4, f = Math.exp(-r * 6);

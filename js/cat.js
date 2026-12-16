@@ -28,7 +28,7 @@ let C = COATS.naranja;
 // Rest pose and every number the controller can push.
 export const REST = {
   crouch: 0, ext: 0, pitch: 0, roll: 0, wiggle: 0, stretch: 1, squash: 1, arch: 0,
-  gH: 1, footH: 0, hA: 0, hK: 0, splay: 0, paddle: 0,
+  gH: 1, footH: 0, hA: 0, hK: 0, splay: 0, paddle: 0, paw: 0,
   earBack: 0, headYaw: 0, headPitch: 0, headTilt: 0,
   arms: 0, elbow: .25, tailA: .5, tailBend: .2, tailWag: .04, tailTwitch: 0, pupil: 1, eyeOpen: 1,
 };
@@ -248,8 +248,10 @@ export class Cat {
     this.hips.rotation.set(0, Math.sin(t * (6 + 5 * p.wiggle)) * .1 * p.wiggle, 0); // subtle hip sway while charging
     for (const a of this.arms) {
       const s = a.userData.side, mill = p.paddle ? Math.sin(t * 13 + (s > 0 ? Math.PI : 0)) * 2.2 * p.paddle : 0;
-      a.rotation.set(p.arms + Math.sin(t * 2.6 + s) * .04 * (1 - p.crouch) + mill, 0, s * (.12 + p.splay * 1.1));
-      a.userData.elbow.rotation.x = -p.elbow - (p.paddle ? .4 * p.paddle : 0);
+      // paw: one paw only (the cat's right) reaches up and out, to bat at something.
+      const pw = s > 0 ? p.paw || 0 : 0;
+      a.rotation.set(p.arms + Math.sin(t * 2.6 + s) * .04 * (1 - p.crouch) + mill - pw * 2, 0, s * (.12 + p.splay * 1.1 + pw * .5));
+      a.userData.elbow.rotation.x = -p.elbow - (p.paddle ? .4 * p.paddle : 0) + pw * .2;
     }
     const breathe = 1 + Math.sin(t * 2.6) * .012 * (1 - p.crouch);
     this.rig.scale.set(1 / Math.sqrt(p.squash), p.squash * breathe, 1 / Math.sqrt(p.squash));

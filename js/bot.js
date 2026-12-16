@@ -19,6 +19,8 @@ const RIDE = new Set(['idle', 'land', 'teeter', 'charge']);
 const FAIL = new Set(['slip', 'fall', 'floor', 'sink', 'doomed']);
 
 // Runs `total` games; onProgress(run) after each one, onDone(run) at the end. Returns { stop }.
+// Where a piece is now: the train's wagon and the yarn ball carry their deck away from the piece's middle.
+const at = p => { if (!(p.move && p.deck)) return p.g.position; p.deck.updateWorldMatrix(true, false); const e = p.deck.matrixWorld.elements; return { x: e[12], z: e[14] }; };
 export function startBot(G, { skill, total, piece, from, speed }, { onProgress, onDone }) {
   const sk = SKILLS[skill];
   const r = { skill, total, piece, played: 0, games: [], seen: {} };
@@ -46,7 +48,7 @@ export function startBot(G, { skill, total, piece, from, speed }, { onProgress, 
     }
     if (G.bounce) { r.jumpFrom = plats[cur].kind; r.jumpTo = plats[cur + 1].kind; r.miss = 0; } // the jelly jumps by itself
     if (state === 'idle' && !G.glide && !G.bounce) {
-      const pc = plats[cur], nx = plats[cur + 1], P = G.cat.root.position, tx = nx.g.position.x - P.x, tz = nx.g.position.z - P.z;
+      const pc = plats[cur], nx = plats[cur + 1], P = G.cat.root.position, N = at(nx), tx = N.x - P.x, tz = N.z - P.z;
       if (r.idleFor === undefined) { r.idleFor = 0; r.think = sk.react * (.7 + Math.random() * .6); r.aimErr = gauss() * sk.aim; r.lastYaw = G.yaw; }
       r.idleFor += dt;
       if (r.idleFor < r.think) { r.lastYaw = G.yaw; return; }
@@ -67,10 +69,10 @@ export function startBot(G, { skill, total, piece, from, speed }, { onProgress, 
     if (state !== 'idle') r.idleFor = undefined;
     if (state === 'charge') {
       // Release when the hold matches the distance to the centre (it sees the ice slide, like a person would).
-      const pc = plats[cur], nx = plats[cur + 1], P = G.cat.root.position, tx = nx.g.position.x - P.x, tz = nx.g.position.z - P.z;
+      const pc = plats[cur], nx = plats[cur + 1], P = G.cat.root.position, N = at(nx), tx = N.x - P.x, tz = N.z - P.z;
       let dist;
       if (pc.aim) dist = Math.max(0, tx * Math.sin(G.yaw) + tz * Math.cos(G.yaw));
-      else { const dx = nx.g.position.x - pc.g.position.x, dz = nx.g.position.z - pc.g.position.z; dist = (tx * dx + tz * dz) / Math.hypot(dx, dz); }
+      else { const C = at(pc), dx = N.x - C.x, dz = N.z - C.z; dist = (tx * dx + tz * dz) / Math.hypot(dx, dz); }
       const ideal = dist / (G.SPEED * (pc.boost?.() ?? 1)), want = ideal * (1 + r.holdRel) + r.holdErr;
       if (G.hold >= Math.min(want, G.MAXHOLD - .001)) { r.miss = Math.sign(G.hold - ideal); G.release(); r.jumps++; }
     }

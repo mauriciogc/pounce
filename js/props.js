@@ -685,5 +685,35 @@ export const CASA_NUEVOS = ['garrafon', 'olla', 'microondas', 'frigobar', 'tele'
 // Display names for the player (Spanish).
 export const NAMES = { caja: 'Caja', torre: 'Torre de cajas', lavadora: 'Lavadora', maleta: 'Maleta', libros: 'Libros', puff: 'Puf', banco: 'Banco alto', canasta: 'Canasta de ropa', huacal: 'Huacal de fruta', costal: 'Costal de frijol', sandia: 'Sandía', chiles: 'Canasta de chiles', bascula: 'Báscula', bote: 'Bote de basura', tambo: 'Tambo', llantas: 'Llantas', jardinera: 'Jardinera', rejas: 'Rejas de refresco', garrafon: 'Garrafón de agua', olla: 'Olla de barro', microondas: 'Microondas', frigobar: 'Frigobar', tele: 'Tele de bulto', sillas: 'Sillas apiladas', cobijas: 'Cobijas dobladas', tapete: 'Tapete enrollado', bolsa: 'Bolsa del mandado', estufa: 'Estufa' };
 
-// How far a piece reaches from its center along a direction (for spacing).
-export const reach = (p, dir) => { const f = p.foot || p.hit.box; return f ? (Math.abs(dir.x) > .5 ? f[0] : f[1]) : p.hit.r + .06; };
+// Fewer draw calls (the phone draws every mesh twice: colour and shadow): every still mesh under root that shares
+// a material with others becomes one mesh. Nodes in skip (and all below them) move, so they are left alone.
+const matKey = m => [m.type, m.color?.getHex(), m.map?.uuid, m.transparent, m.opacity, m.side, m.userData.spec].join('|');
+export function compact(root, skip = []) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), bins = new Map();
+  const walk = o => {
+    for (const c of [...o.children]) {
+      if (skip.includes(c) || o.userData.ink === c) continue;
+      if (c.isMesh && !c.children.some(k => k !== c.userData.ink)) {
+        const ink = c.userData.ink, key = matKey(c.material) + '|' + (ink ? ink.material.uniforms.w.value : 'no');
+        if (!bins.has(key)) bins.set(key, []);
+        bins.get(key).push(c);
+      } else walk(c);
+    }
+  };
+  walk(root);
+  for (const list of bins.values()) {
+    if (list.length < 2) continue;
+    const geo = merge(list.map(m => [m.geometry, inv.clone().multiply(m.matrixWorld)]));
+    const first = list[0], ink = first.userData.ink;
+    const one = ink ? part(geo, first.material, { w: ink.material.uniforms.w.value, cast: list.some(m => m.castShadow) }) : new THREE.Mesh(geo, first.material);
+    if (!ink) { one.castShadow = list.some(m => m.castShadow); one.receiveShadow = list.some(m => m.receiveShadow); one.renderOrder = first.renderOrder; }
+    for (const m of list) m.parent.remove(m);
+    root.add(one);
+  }
+  return root;
+}
+
+// How far a piece reaches from its center along a direction (for spacing). `space` is for spacing only
+// (the toy train's track is long but low: it must not count as a wall).
+export const reach = (p, dir) => { const f = p.space || p.foot || p.hit.box; return f ? (Math.abs(dir.x) > .5 ? f[0] : f[1]) : p.hit.r + .06; };

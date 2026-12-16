@@ -8,7 +8,8 @@
 // soft, magnet, bounce, slide, aim, boost(), opened, closed, state.
 import * as THREE from 'three';
 import { M, flat, part, canvasTex } from './look.js';
-import { seeded, roundBox, roundCyl, merge } from './props.js';
+import { seeded, roundBox, roundCyl, merge, compact, PROPS, NAMES, HOME_TIERS } from './props.js';
+import { NUEVAS } from './nuevas.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -19,35 +20,6 @@ const easeIn = u => clamp01(u) ** 3;
 const spring = (t, k = 6, w = 10) => t <= 0 ? 0 : 1 - Math.exp(-k * t) * (Math.cos(w * t) + k / w * Math.sin(w * t));
 // Drawn textures are made once and shared by every copy of a piece.
 const cache = {}, once = (k, f) => cache[k] ??= f();
-// Fewer draw calls (the phone draws every mesh twice: colour and shadow): every still mesh under root that shares
-// a material with others becomes one mesh. Nodes in skip (and all below them) move, so they are left alone.
-const matKey = m => [m.type, m.color?.getHex(), m.map?.uuid, m.transparent, m.opacity, m.side, m.userData.spec].join('|');
-function compact(root, skip = []) {
-  root.updateMatrixWorld(true);
-  const inv = root.matrixWorld.clone().invert(), bins = new Map();
-  const walk = o => {
-    for (const c of [...o.children]) {
-      if (skip.includes(c) || o.userData.ink === c) continue;
-      if (c.isMesh && !c.children.some(k => k !== c.userData.ink)) {
-        const ink = c.userData.ink, key = matKey(c.material) + '|' + (ink ? ink.material.uniforms.w.value : 'no');
-        if (!bins.has(key)) bins.set(key, []);
-        bins.get(key).push(c);
-      } else walk(c);
-    }
-  };
-  walk(root);
-  for (const list of bins.values()) {
-    if (list.length < 2) continue;
-    const geo = merge(list.map(m => [m.geometry, inv.clone().multiply(m.matrixWorld)]));
-    const first = list[0], ink = first.userData.ink;
-    const one = ink ? part(geo, first.material, { w: ink.material.uniforms.w.value, cast: list.some(m => m.castShadow) }) : new THREE.Mesh(geo, first.material);
-    if (!ink) { one.castShadow = list.some(m => m.castShadow); one.receiveShadow = list.some(m => m.receiveShadow); one.renderOrder = first.renderOrder; }
-    for (const m of list) m.parent.remove(m);
-    root.add(one);
-  }
-  return root;
-}
-
 /* ---------- Shared drawing helpers ---------- */
 function decal(tex, w, h, p, rotY = 0) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(0xffffff, { map: tex, transparent: true })); m.position.copy(p); m.rotation.y = rotY; return m; }
 const footprint = (g, w, d, round = false, o = .34) => { const m = new THREE.Mesh(round ? new THREE.CircleGeometry(.5, 48).scale(w, d, 1) : new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: o, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .004; g.add(m); return m; };
@@ -444,3 +416,13 @@ export const LIVE_TIERS = [
   { at: 100, add: ['globo'] },
 ];
 export const liveAt = score => LIVE_TIERS.filter(t => score >= t.at).flatMap(t => t.add);
+
+// The twenty new Casa pieces (js/nuevas.js; 16 dic 2026, Mau: all but the open box, «ya sube todos»). They join after
+// the first ones: plain in PROPS and HOME_TIERS, living in LIVE and LIVE_TIERS, the kind ones first.
+const NEW_PLAIN = { baul: 'Baúl de juguetes', sillon: 'Sillón de la abuela', papel: 'Papel de baño', galletas: 'Lata de galletas', buro: 'Buró con lámpara', cubeta: 'Cubeta volteada', pastel: 'Pastel de tres pisos', rascador: 'Rascador', pecera: 'Pecera con tabla', platos: 'Pila de platos' };
+const NEW_LIVE = { ventilador: 'Ventilador de piso', tostador: 'Tostador', sorpresa: 'Caja sorpresa', hamaca: 'Hamaca', estambre: 'Bola de estambre', presion: 'Olla exprés', despertador: 'Despertador', tren: 'Vagón de tren', aspiradora: 'Aspiradora robot' };
+for (const k in NEW_PLAIN) { PROPS[k] = () => NUEVAS[k](); NAMES[k] = NEW_PLAIN[k]; }
+HOME_TIERS.push({ at: 150, add: Object.keys(NEW_PLAIN) });
+// The pressure cooker is «presion» in the game: «olla» is already the clay pot.
+for (const k in NEW_LIVE) { LIVE[k] = () => NUEVAS[k === 'presion' ? 'olla' : k](); LIVE_NAMES[k] = NEW_LIVE[k]; }
+Object.keys(NEW_LIVE).forEach((k, i) => LIVE_TIERS.push({ at: 110 + i * 10, add: [k] }));
