@@ -886,7 +886,7 @@ function enterCover(id) {
   coverAt.copy(cat.root.position).add(new THREE.Vector3(0, cover.piece === 'almohada' ? .45 : .3, 0));
   for (const pl of plats.slice(1)) { pl.g.scale.setScalar(.01); pl.grow = 0; pl.coverWait = true; }
   state = 'cover'; st = 0; coverK = 1; cover.start?.(coverCtx);
-  document.getElementById('coverBest').textContent = best ? `Mejor ${fmt(best)}` : '';
+  document.getElementById('coverBest').innerHTML = best ? `<small>Récord</small><strong>${fmt(best)}</strong><i class="l"></i><i class="r"></i>` : '';
   coverEl.hidden = false; coverEl.classList.remove('out'); stage.classList.add('covering');
 }
 function play() {
