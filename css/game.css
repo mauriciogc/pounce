@@ -173,6 +173,10 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .stabs button small { font-size: 14px; opacity: .7; margin-left: 4px; }
 .screen .stabs button.on { background: var(--ink); color: #fff; }
 .screen .slead { margin: 12px 2px 12px; font-weight: 700; font-size: 15px; text-wrap: pretty; }
+/* Tu gato › Accesorio, one per place: a small heading right on its row (room for the cards' chips), more room between places. */
+.screen .sslot + .sslot { margin-top: 26px; }
+.screen .sslot h3 { margin: 0 2px 14px; font-size: 15px; line-height: 1.1; font-weight: 800; color: #3d3566; }
+.screen .sinfo .swear { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .screen .sgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
 .screen .sgrid.two { grid-template-columns: repeat(2, 1fr); }
 /* Tu gato's grid: five small cards, so the chosen cat above is always the big one (Mau, 16 dic 2026). */

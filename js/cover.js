@@ -5,6 +5,7 @@
 // leaving (the butterfly flies off) }.
 import * as THREE from 'three';
 import { REST } from './cat.js';
+import { part, M, flat } from './look.js';
 
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const smooth = u => { u = clamp01(u); return u * u * (3 - 2 * u); };
@@ -69,7 +70,99 @@ export const POSES = {
 };
 function V(x, y, z) { return new THREE.Vector3(x, y, z); }
 
+// Nine more (Mau, 16 dic 2026, voted in dev/ropero.html). Props sit on the piece next to the cat, in the cat's own
+// frame (forward is +z); stop() takes away what a pose brought (the game calls it when the cat gets up).
+const at = (ctx, x, y, z) => { const c = Math.cos(ctx.yaw), s = Math.sin(ctx.yaw); return V(x * c + z * s, y, -x * s + z * c).add(ctx.cat.root.position); };
+function yarnBall() {
+  const g = new THREE.Group(), m = M(0xe8496a, { surface: 'fabric' }), d = M(0xc23a58, { surface: 'fabric' });
+  g.add(part(new THREE.SphereGeometry(.085, 20, 14), m));
+  for (let i = 0; i < 5; i++) { const r = part(new THREE.TorusGeometry(.086, .006, 6, 30), d, { line: false }); r.rotation.set(i * .7, i * 1.3, 0); g.add(r); }
+  return g;
+}
+function lightDot() {
+  const g = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.CircleGeometry(.07, 28), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: .45, depthWrite: false }));
+  const b = new THREE.Mesh(new THREE.CircleGeometry(.035, 24), new THREE.MeshBasicMaterial({ color: 0xfff6d0, depthWrite: false }));
+  a.rotation.x = b.rotation.x = -Math.PI / 2; b.position.y = .001; g.add(a, b); return g;
+}
+function yawnMouth(cat) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CircleGeometry(.05, 24), flat(0x7a2f3a)));
+  const tongue = new THREE.Mesh(new THREE.CircleGeometry(.028, 18), flat(0xf08a9a)); tongue.position.set(0, -.022, .002); tongue.scale.y = .6; g.add(tongue);
+  const { p, n } = cat.surf(0, -.155); g.position.copy(p).addScaledVector(n, .06); g.position.z = .27; g.rotation.x = .25; g.scale.set(1, .1, 1);
+  cat.head.add(g); return g;
+}
+const tube = (pts, r, seg) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 6, false);
+Object.assign(POSES, {
+  lavar: { name: 'Lavándose la cara', unlock: 150, piece: 'caja',
+    pose: t => { const w = Math.sin(t * 4.2), c = t % 6, rest = c > 4.6 ? Math.sin((c - 4.6) / 1.4 * Math.PI) : 0, k = 1 - rest;
+      return { ...REST, ...seat, paw: (1.2 + w * .12) * k, elbow: 1.4 - w * .2, arms: .2, headYaw: .3 * k, headPitch: -.02 + w * .08, headTilt: (.5 + w * .12) * k, eyeOpen: .05 + rest * .4, earBack: (.5 + w * .2) * k, tailWag: .1, tailBend: .25 }; } },
+  pan: { name: 'El pan', unlock: 300, piece: 'caja',
+    pose: t => ({ ...REST, gH: 0, crouch: 1.35, hA: -1.5, hK: 2.6, pitch: .12, arch: .1, arms: .9, elbow: 2.4, splay: -.1, squash: .74 + Math.sin(t * 1.3) * .012, headPitch: -.1 + Math.sin(t * .5) * .03, headTilt: .08 + Math.sin(t * .35) * .04, headYaw: .25, eyeOpen: .32, earBack: .15, tailA: -.5, tailBend: .12, tailWag: .5 }) },
+  bostezo: { name: 'El bostezo', unlock: 700, piece: 'caja',
+    start(ctx) { ctx.mouth = yawnMouth(ctx.cat); },
+    stop(ctx) { ctx.mouth?.parent?.remove(ctx.mouth); ctx.mouth = null; },
+    pose(t, ctx) { const c = t % 5.5, u = c < 1 ? 0 : c < 1.8 ? smooth((c - 1) / .8) : c < 3 ? 1 : 1 - smooth((c - 3) / .7);
+      if (ctx.mouth) ctx.mouth.scale.set(1 - u * .1, .1 + u * 1.3, 1);
+      return { ...REST, ...seat, headPitch: -.06 - u * .5, headYaw: Math.sin(t * .4) * .2 * (1 - u), eyeOpen: 1 - u * .97, earBack: u * .7, stretch: 1 + u * .07, arms: .2 - u * .15, tailA: 1.1 + u * .2, tailBend: .25 }; } },
+  amasar: { name: 'Amasando', unlock: 900, piece: 'caja',
+    start(ctx) { ctx.cat.setMood('happy', 1e9); }, stop(ctx) { ctx.cat.setMood('n'); },
+    pose: t => { const s = Math.sin(t * 5.5);
+      return { ...REST, crouch: .55, pitch: .3, arms: 1.05 + s * .32, paw: s * .32, elbow: .55 - Math.abs(s) * .2, headPitch: -.15, headTilt: s * .08, tailA: 1.0, tailBend: .1, tailWag: .25 }; } },
+  luz: { name: 'El puntito de luz', unlock: 1700, piece: 'caja', floor: true,
+    start(ctx) { ctx.dot = lightDot(); ctx.add(ctx.dot); },
+    stop(ctx) { if (ctx.dot) ctx.remove(ctx.dot); ctx.dot = null; },
+    pose(t, ctx) {
+      const hop = Math.floor(t / 1.6), f = (t % 1.6) / 1.6, r = k => Math.abs(Math.sin(k * 12.9898) * 43758.5453 % 1);
+      const spot = k => V(r(k) * .56 - .28, 0, .26 + r(k + 7) * .18), p = spot(hop).lerp(spot(hop + 1), smooth(clamp01((f - .7) / .3)));
+      if (ctx.dot) ctx.dot.position.copy(at(ctx, p.x, .012, p.z));
+      const swat = f > .45 && f < .75 ? Math.sin((f - .45) / .3 * Math.PI) : 0;
+      return { ...REST, crouch: .45, pitch: .2, arms: .6, elbow: .4, paw: swat * .9, headYaw: Math.atan2(p.x, p.z) * .9, headPitch: .45, pupil: 1.3, earBack: -.1, tailA: .6, tailTwitch: .5, wiggle: .4 };
+    } },
+  digno: { name: 'Muy digno', unlock: 2200, piece: 'caja',
+    pose: t => { const c = t % 4, blink = c > 2.4 && c < 3.6 ? Math.sin((c - 2.4) / 1.2 * Math.PI) : 0;
+      return { ...REST, ...seat, pitch: -.3, stretch: 1.1, arms: .05, elbow: .05, splay: -.04, headPitch: -.28, headYaw: .55, headTilt: -.04, eyeOpen: .55 - blink * .52, tailA: -.2, tailBend: .3, tailWag: .02 }; } },
+  estambre: { name: 'La bola de estambre', unlock: 3000, piece: 'caja', floor: true,
+    start(ctx) { ctx.yarn = yarnBall(); ctx.add(ctx.yarn); ctx.thread = new THREE.Mesh(new THREE.BufferGeometry(), M(0xe8496a, { surface: 'fabric' })); ctx.add(ctx.thread); },
+    stop(ctx) { for (const k of ['yarn', 'thread']) if (ctx[k]) ctx.remove(ctx[k]); ctx.yarn = ctx.thread = null; },
+    pose(t, ctx) {
+      const ph = t * 1.5, x = Math.sin(ph) * .28, v = Math.cos(ph), z = .42;
+      if (ctx.yarn) { ctx.yarn.position.copy(at(ctx, x, .085, z)); ctx.yarn.rotation.z = -x / .085; }
+      if (ctx.thread) {
+        const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(at(ctx, x * (1 - u) - .3 * u + Math.sin(u * 5 + t) * .04, .012 + (1 - u) * .07, z - .05 * u)); }
+        ctx.thread.geometry.dispose(); ctx.thread.geometry = tube(pts, .007, 20);
+      }
+      const hitR = x > .16 && v < 0 ? Math.sin(clamp01((.28 - x) / .12) * Math.PI) : 0, hitL = x < -.16 && v > 0 ? Math.sin(clamp01((x + .28) / .12) * Math.PI) : 0;
+      return { ...REST, crouch: .95, pitch: .45, arch: -.05, arms: .2 - hitL * 1.4, paw: hitR * .9 - hitL * .7, elbow: .5, splay: .15 + hitL * .3, headPitch: -.3, headYaw: Math.atan2(x, z) * .75, headTilt: -x * .3, pupil: 1.15, earBack: -.05, tailA: 1.0, tailBend: .2, tailWag: .3, wiggle: .25 };
+    } },
+  // Its back to the camera, looking far away (like Su cola, the body turns through ctx.turn).
+  vista: { name: 'Viendo lejos', unlock: 3500, piece: 'caja',
+    pose(t, ctx) {
+      const away = Math.atan2(-ctx.camH.x, -ctx.camH.z); ctx.turn = ctx.leaving ? 0 : wrap(away + .35 - ctx.yaw);
+      const c = t % 7, look = c > 4 && c < 6.2 ? Math.sin((c - 4) / 2.2 * Math.PI) : 0;
+      return { ...REST, ...seat, headYaw: Math.sin(t * .3) * .2 + look * .8, headPitch: -.12, headTilt: look * .12, tailA: -.25, tailBend: .35, tailWag: .3, earBack: Math.sin(t * 1.7) > .9 ? .35 : 0 };
+    } },
+  sacude: { name: 'Sacudiéndose', unlock: 5000, piece: 'caja',
+    start(ctx) { ctx.fluff = []; },
+    tick(t, ctx, dt) {
+      const c = t % 3.6;
+      if (c > 2.4 && c < 3.1 && Math.random() < dt * 30) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })), a = Math.random() * Math.PI * 2;
+        m.position.copy(ctx.cat.root.position).add(V(Math.sin(a) * .2, .4 + Math.random() * .5, Math.cos(a) * .2)); m.userData = { v: V(Math.sin(a) * 1.4, 1 + Math.random(), Math.cos(a) * 1.4), life: .7 };
+        ctx.add(m); ctx.fluff.push(m);
+      }
+      ctx.fluff = ctx.fluff.filter(m => { m.userData.life -= dt; m.userData.v.y -= 4 * dt; m.position.addScaledVector(m.userData.v, dt); m.material.opacity = clamp01(m.userData.life / .4); if (m.userData.life <= 0) { ctx.remove(m); return false; } return true; });
+    },
+    stop(ctx) { (ctx.fluff || []).forEach(m => ctx.remove(m)); ctx.fluff = []; },
+    pose(t) {
+      const c = t % 3.6, env = c > 2.4 && c < 3.1 ? Math.sin((c - 2.4) / .7 * Math.PI) : 0, w = Math.sin(t * 42);
+      return { ...idle(t), crouch: .15 * env, roll: w * .2 * env, headYaw: w * .7 * env + (1 - env) * Math.sin(t * .45) * .2, headTilt: -w * .3 * env, earBack: env * (.6 + w * .4), eyeOpen: 1 - env * .95, arms: .1 + env * .3, splay: env * .4, tailA: .5 + env * .6, tailWag: .04 + env * 1.2, squash: 1 - env * .05 };
+    } },
+});
+// In the order they are won, for the album and «the next one».
+for (const [k, v] of Object.entries(POSES).sort((a, b) => a[1].unlock - b[1].unlock)) { delete POSES[k]; POSES[k] = v; }
+
 // The poses won with this record.
 export const wonPoses = best => Object.keys(POSES).filter(k => best >= POSES[k].unlock);
 // For a long wait in play: poses that need no piece of their own (any sitting or standing one).
-export const waitPoses = best => wonPoses(best);
+export const waitPoses = best => wonPoses(best).filter(k => !POSES[k].floor); // the dot and the yarn need room on the piece

@@ -7,8 +7,8 @@ import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
-import { POSES, wonPoses } from './cover.js';
-import { COLORS, ACCS, wear } from './wardrobe.js';
+import { POSES, wonPoses, waitPoses } from './cover.js';
+import { COLORS, ACCS, wear, outfit, accById } from './wardrobe.js';
 import { thumb } from './thumbs.js';
 
 const FLOOR = 0x9fd6d6;
@@ -252,7 +252,8 @@ const totalCentres = () => store.get(CENTRES, 0);
 const allWon = () => !!lab?.all;
 const uBest = () => allWon() ? 1e9 : best, uCentres = () => allWon() ? 1e9 : totalCentres();
 const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && uBest() >= c.need ? c.id : 'lila'; };
-const accNow = () => { const a = ACCS.find(x => x.id === store.get(ACC, null)); return a && uCentres() >= a.need ? a.id : null; };
+// What it wears, one per place ({ slot: id }, Mau 16 dic 2026); only what is already won counts.
+const accNow = () => { const o = outfit(store.get(ACC, null)); for (const k in o) if (uCentres() < accById(o[k]).need) delete o[k]; return o; };
 function dressed() { look.fur = coatNow(); const c = new Cat(); wear(c, accNow()); return c; }
 let cat = dressed(); world.add(cat.root);
 // A new coat or accessory from the album: build the cat again where it stands.
@@ -892,6 +893,8 @@ function play() {
   if (state !== 'cover') return;
   unlock(); sfx.jump?.(.3);
   coverEl.classList.add('out'); coverCtx.leaving = true;
+  // Poses clean up what they brought (the yawn's mouth, the yarn, happy eyes); the butterfly flies off on its own.
+  if (!coverCtx.bf) cover.stop?.(coverCtx);
   // Whatever the pose brought along (the butterfly) finishes on its own.
   if (cover.tick) { const c = cover, ctx = coverCtx; runs.push((function* () { let t = 0; while (ctx.bf) { const dt = yield; t += dt; c.tick(t, ctx, dt); } })()); }
   state = 'coverOut'; st = 0;
@@ -921,7 +924,7 @@ function openSheet(mode, from) {
   coverEl.classList.add('browsing');
   import('./album.js').then(({ openAlbum }) => openAlbum({
     best: uBest(), centres: uCentres(), centresShown: totalCentres(), intro: INTRO, nameOf, won: allWon() ? new Set(INTRO) : wonPieces, seen: allWon() ? new Set(INTRO) : new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(), viewed: allWon() ? { has: () => true } : viewed, markViewed,
-    setCoat: id => { store.set(COAT, id); redress(); }, setAcc: id => { store.set(ACC, id); redress(); },
+    setCoat: id => { store.set(COAT, id); redress(); }, setAcc: o => { store.set(ACC, o); redress(); },
     onClose: () => { drawTags(); coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
   }, mode));
 }
@@ -931,7 +934,7 @@ for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
 }
 document.getElementById('play').addEventListener('pointerdown', e => e.stopPropagation());
 function startWait() {
-  const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
+  const won = waitPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
   waiting = POSES[id]; waitCtx = poseCtx(); waiting.start?.(waitCtx);
 }
 // Any touch ends the pose: the cat gets up into the charge; the butterfly flies off.
@@ -939,6 +942,7 @@ function endWait() {
   idleFor = 0; waitAt = 180 + Math.random() * 60;
   if (!waiting) return;
   const w = waiting, ctx = waitCtx; waiting = null; ctx.leaving = true;
+  if (!ctx.bf) w.stop?.(ctx);
   if (w.tick) runs.push((function* () { let t = 0; while (ctx.bf) { const dt = yield; t += dt; w.tick(t, ctx, dt); } })());
 }
 // The siesta's little z's float up from the cat's head.

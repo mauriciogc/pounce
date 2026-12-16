@@ -9,7 +9,7 @@ import { Cat, REST } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE } from './vivas.js';
 import { POSES } from './cover.js';
-import { wear } from './wardrobe.js';
+import { wear, accById } from './wardrobe.js';
 
 const SIZE = 256;
 let R = null, scene, cam, sun, c2 = null;
@@ -76,8 +76,13 @@ const makers = {
     const { c, g } = posedCat(coat, acc, { ...REST, arms: .04, elbow: .12, headYaw: .2, headPitch: -.05 });
     if (lockAcc && g) g.traverse(m => { if (m.isMesh) m.material = shadowM; });
     c.root.rotation.y = .75; c.root.updateMatrixWorld(true);
-    const back = acc === 'mochila', at = (back ? c.chest : c.head).getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, back ? .12 : acc === 'corona' ? .18 : .1, 0));
-    return { obj: c.root, opts: { dir: back ? [-1, .35, -.7] : [.35, .25, 1], at, r: back ? .55 : .58 } };
+    // Framed by where it goes (one per place, 16 dic 2026): hats a little higher, the chest from the front, the back
+    // from behind; the cape and the wings need more room.
+    const slot = typeof acc === 'string' ? accById(acc)?.slot : null, back = slot === 'espalda', chest = slot === 'pecho';
+    const lift = back ? .32 : chest ? .2 : slot === 'cabeza' ? (acc === 'palma' || acc === 'chef' || acc === 'fiesta' ? .22 : .18) : .1;
+    const at = (back || chest ? c.chest : c.head).getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, lift, 0));
+    const r = back ? (acc === 'capa' || acc === 'alas' ? .74 : .68) : chest ? .66 : slot === 'cabeza' && acc !== 'gorrito' ? .66 : .58;
+    return { obj: c.root, opts: { dir: back ? [-1, .35, -.7] : chest ? [.45, .1, 1] : [.35, .25, 1], at, r } };
   },
   // A pose on its piece; the camera sits at 45 degrees, the cat faces the front, so it shows three-quarters.
   pose: ({ id, coat, acc }) => {

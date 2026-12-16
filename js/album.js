@@ -17,12 +17,11 @@ import { Cat, REST } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE, LIVE_NAMES } from './vivas.js';
 import { POSES } from './cover.js';
-import { COLORS, ACCS, wear } from './wardrobe.js';
+import { COLORS, ACCS, SLOTS, wear, accById } from './wardrobe.js';
 import { thumb, clearQueue } from './thumbs.js';
 
 const fmt = n => n.toLocaleString('es-MX');
 const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.' };
-const ACC_ABOUT = { gorrito: 'Tejido, con pompón.', lentes: 'Redondos, de armazón de tinta.', mono: 'Rosa, junto a la oreja.', mochila: 'En la espalda, para el mandado.', corona: 'De papel dorado.' };
 const ABOUT = {
   caja: 'La de siempre: firme y ancha.', maleta: 'Con ruedas y cierre; cae plano.', libros: 'Una pila de libros de lomo dorado.',
   cobijas: 'Dobladas a rayas; se hunde un poco al caer.', lavadora: 'Alta y cuadrada, con patas y cajón.', puff: 'Suave: se hunde al caer y rebota.',
@@ -43,16 +42,19 @@ const ABOUT = {
   // poses
   'p:caja': 'Sentado en su caja, esperando.', 'p:siesta': 'Cabecea en el cojín.', 'p:estira': 'Se estira de puntitas.',
   'p:mariposa': 'Sigue a una mariposa con la mirada.', 'p:cola': 'Se asoma a ver su cola.',
+  'p:lavar': 'Se pasa la pata por la cara y la oreja.', 'p:pan': 'Echado como hogaza, sin patas a la vista.', 'p:bostezo': 'Un bostezo enorme de vez en cuando.',
+  'p:amasar': 'Contento, amasa con una pata y la otra.', 'p:luz': 'Persigue un reflejo que nunca atrapa.', 'p:digno': 'Muy derecho, con el parpadeo lento.',
+  'p:estambre': 'Juega con la bola de estambre.', 'p:vista': 'De espaldas, mirando lejos.', 'p:sacude': 'Se sacude de la cabeza a la cola.',
 };
 // What the piece does when the cat lands on it, in the detail.
 const REACT = { puff: ['sink', .22], cobijas: ['sink', .13], almohada: ['sink', .3], gelatina: ['bounce'], hielo: ['slide'], charola: ['spin'], silla: ['spin'], globo: ['rise'], libro: ['toss'] };
 
-let el = null, mode = 'album', tab = 'piezas', gtab = 'color', G = null, viewer = null, detail = null, trying = null, hintNow = false;
+let el = null, mode = 'album', tab = 'piezas', gtab = 'color', G = null, viewer = null, detail = null, trying = null, hintNow = false, lastAcc = null;
 
 // ctx: { best, centres, centresShown, intro, nameOf, won (Set), seen (Set), coat, acc, setCoat(id), setAcc(id),
 //        viewed (Set of 'piece:x' 'pose:x' 'coat:x' 'acc:x'), markViewed(id), onClose() }
 export function openAlbum(ctx, m = 'album') {
-  G = ctx; mode = m; detail = null; trying = null;
+  G = ctx; mode = m; detail = null; trying = null; lastAcc = null;
   if (!el) build();
   el.hidden = false; el.classList.toggle('gato', mode === 'gato'); draw();
   enter(el);
@@ -75,7 +77,7 @@ function build() {
     if (b.dataset.item !== undefined) { detail = +b.dataset.item; hintNow = true; draw(); enter(el.querySelector('.sbody')); return; }
     if (b.dataset.step) return step(+b.dataset.step);
     if (b.dataset.coat) return pick('coat', b.dataset.coat);
-    if (b.dataset.acc !== undefined) return pick('acc', b.dataset.acc || null);
+    if (b.dataset.acc) return pick('acc', b.dataset.acc);
   });
   el.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -187,49 +189,65 @@ function swipe(node) {
   node.addEventListener('pointercancel', () => { x0 = null; });
 }
 
-/* Tu gato: the cat big, then Color / Accesorio as a grid that scrolls under it. */
+/* Tu gato: the cat big, then Color / Accesorio as a grid that scrolls under it.
+   Accesorio, one per place (Mau, 16 dic 2026; laid out with the impeccable layout pass): the grid is grouped by
+   place (Cabeza, Ojos, Hocico, Pecho, Espalda), a small heading right on top of its row and more room between
+   places; tapping one puts it on in its place (the one there comes off), tapping what you wear takes it off.
+   The sticker keeps its height: what you just touched, and in one line what else you wear. */
+const outfitOf = () => trying?.acc ? { ...G.acc, [accById(trying.acc).slot]: trying.acc } : G.acc;
+const wornList = o => SLOTS.map(sl => o[sl.id]).filter(Boolean).map(accById);
 function drawCat(body) {
-  const coat = trying?.coat ?? G.coat, acc = trying && 'acc' in trying ? trying.acc : G.acc;
-  const cw = COLORS.find(x => x.id === G.coat), aw = ACCS.find(x => x.id === G.acc);
+  const coat = trying?.coat ?? G.coat, acc = outfitOf();
+  const cw = COLORS.find(x => x.id === G.coat), worn = wornList(G.acc);
   let info;
   if (trying) {
-    const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = 'acc' in trying && ACCS.find(x => x.id === trying.acc);
+    const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = trying.acc && accById(trying.acc);
     info = c ? `<small class="sput try">Bloqueado</small><h3>${c.name}</h3><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
       : `<small class="sput try">Bloqueado · así te verías</small><h3>${a.name}</h3><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
-  } else {
-    const put = `<small class="sput">Puesto</small>`;
-    // A small sticker in the corner, so the cat gets the stage (Mau, 16 dic 2026: «la ficha pequeña en una orilla»).
-    info = put + (gtab === 'color' ? `<h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>` : aw ? `<h3>${aw.name}</h3><p>${ACC_ABOUT[aw.id]}</p>` : `<h3>Sin accesorio</h3><p>La bufanda se queda siempre.</p>`);
+  } else if (gtab === 'color') info = `<small class="sput">Puesto</small><h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>`;
+  else {
+    // The one you just touched leads; if you took it off, it says so; the rest of the outfit goes in one line.
+    const lead = lastAcc && accById(lastAcc), on = lead && worn.includes(lead), rest = worn.filter(a => a !== lead);
+    const also = rest.length ? `<p class="swear">${lead ? 'Con ' : ''}${rest.map(a => a.name.toLowerCase()).join(', ')}</p>` : '';
+    info = lead ? `<small class="sput">${on ? 'Puesto' : 'Te lo quitaste'}</small><h3>${lead.name}</h3>${also || `<p>${lead.about}</p>`}`
+      : worn.length ? `<small class="sput">Puesto</small><h3>${worn.length === 1 ? worn[0].name : `${worn.length} cosas`}</h3>${worn.length === 1 ? `<p>${worn[0].about}</p>` : also}`
+      : `<small class="sput">Puesto</small><h3>Nada encima</h3><p>Uno por lugar; la bufanda se queda siempre.</p>`;
   }
   // Far ones are a dashed place with what they need; only the next one, or one within half again of what you have,
   // shows its picture and can be tried on (Mau, 16 dic 2026: «bloquea los que le falte mucho con su número»).
-  const far = (need, unit, i) => `<div class="scard slot" role="img" aria-label="Se gana con ${fmt(need)} ${unit}"><span class="pic big">${fmt(need)}</span><b>${unit === 'centros' ? 'centros' : 'de récord'}</b></div>`;
+  const far = (need, unit) => `<div class="scard slot" role="img" aria-label="Se gana con ${fmt(need)} ${unit}"><span class="pic big">${fmt(need)}</span><b>${unit === 'centros' ? 'centros' : 'de récord'}</b></div>`;
   const nextC = COLORS.find(c => G.best < c.need), nextA = ACCS.find(a => G.centres < a.need);
-  const cells = gtab === 'color'
-    ? COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
+  const accCard = a => { const ok = G.centres >= a.need, on = G.acc[a.slot] === a.id, tr = trying?.acc === a.id, nw = ok && isNew('acc:' + a.id);
+    if (!ok && !near(G.centres, a.need, a === nextA)) return far(a.need, 'centros');
+    return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(a.need)}</i>`}</button>`; };
+  const grid = gtab === 'color'
+    ? `<div class="sgrid four">${COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
         if (!ok && !near(G.best, c.need, c === nextC)) return far(c.need, 'récord');
-        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(c.need)}</i>`}</button>`; }).join('')
-    : [{ id: '', name: 'Ninguno', need: 0 }, ...ACCS].map(a => { const ok = G.centres >= a.need, on = (G.acc || '') === a.id, tr = trying && 'acc' in trying && trying.acc === a.id, nw = ok && a.id && isNew('acc:' + a.id);
-        if (!ok && !near(G.centres, a.need, a === nextA)) return far(a.need, 'centros');
-        return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id || null, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(a.need)}</i>`}</button>`; }).join('');
+        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(c.need)}</i>`}</button>`; }).join('')}</div>`
+    : SLOTS.map(sl => `<section class="sslot" aria-label="${sl.name}"><h3>${sl.name}</h3><div class="sgrid four">${ACCS.filter(a => a.slot === sl.id).map(accCard).join('')}</div></section>`).join('');
   for (const c of COLORS) if (gtab === 'color' && G.best >= c.need) G.markViewed('coat:' + c.id);
   for (const a of ACCS) if (gtab === 'acc' && G.centres >= a.need) G.markViewed('acc:' + a.id);
   body.innerHTML = `<div class="stage" id="sstage"><div class="sinfo corner">${info}</div></div>
     <nav class="stabs"><button type="button" data-gtab="color" class="${gtab === 'color' ? 'on' : ''}">Color</button><button type="button" data-gtab="acc" class="${gtab === 'acc' ? 'on' : ''}">Accesorio</button></nav>
-    <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
-    <div class="sgrid four">${cells}</div></div>`;
+    <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Uno por lugar. Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
+    ${grid}</div>`;
   // Trying on a locked colour: the cat is a lilac silhouette, like a locked pose; a locked accessory is tried on in
-  // colour, so you see how it looks (Mau, 16 dic 2026).
-  view(body.querySelector('#sstage')).show(catScene(coat, acc), !!trying?.coat);
+  // colour, so you see how it looks (Mau, 16 dic 2026). Something just put on the back: the cat shows its back.
+  const backNow = (trying?.acc || lastAcc) && accById(trying?.acc || lastAcc).slot === 'espalda';
+  view(body.querySelector('#sstage')).show(catScene(coat, acc, backNow), !!trying?.coat);
 }
 function pick(kind, id) {
-  const it = kind === 'coat' ? COLORS.find(x => x.id === id) : id ? ACCS.find(x => x.id === id) : { need: 0 };
+  const it = kind === 'coat' ? COLORS.find(x => x.id === id) : accById(id);
   const ok = kind === 'coat' ? G.best >= it.need : G.centres >= it.need;
-  const same = trying && (kind === 'coat' ? trying.coat === id : 'acc' in trying && trying.acc === id);
-  if (ok) { trying = null; if (kind === 'coat') { G.coat = id; G.setCoat(id); } else { G.acc = id; G.setAcc(id); } }
-  else trying = same ? null : kind === 'coat' ? { coat: id } : { acc: id }; // tap it again: take it off
+  const same = trying && (kind === 'coat' ? trying.coat === id : trying.acc === id);
+  let hop = 1;
+  if (ok) {
+    trying = null;
+    if (kind === 'coat') { G.coat = id; G.setCoat(id); }
+    else { const o = { ...G.acc }; if (o[it.slot] === id) { delete o[it.slot]; hop = .5; } else o[it.slot] = id; G.acc = o; G.setAcc(o); lastAcc = id; }
+  } else { trying = same ? null : kind === 'coat' ? { coat: id } : { acc: id }; if (same) hop = .5; } // tap it again: take it off
   const sc = el.querySelector('.sscroll'), y = sc?.scrollTop || 0; draw(); const sc2 = el.querySelector('.sscroll'); if (sc2) sc2.scrollTop = y;
-  viewer?.hop(ok || !same ? 1 : .5);
+  viewer?.hop(hop);
 }
 
 /* ---------- Scenes for the viewer ---------- */
@@ -333,10 +351,10 @@ function poseScene(id) {
     P.tick?.(t, ctx, dt); cat.update(dt, P.pose(t, ctx)); cat.root.rotation.y = ctx.turn || 0;
   } };
 }
-// Tu gato: the backpack lives on its back, so with it the cat shows its back three-quarters.
-function catScene(coat, acc) {
+// Tu gato: what you just put on its back, the cat shows it, its back three-quarters.
+function catScene(coat, acc, back) {
   const cat = dressed(coat, acc);
-  return { obj: cat.root, sway: acc === 'mochila' ? Math.PI - .8 : .8, cat, env: { yTop: 2.3, r: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
+  return { obj: cat.root, sway: back ? Math.PI - .8 : .8, cat, env: { yTop: 2.3, r: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
 }
 
 /* ---------- The viewer: one renderer, the game's orthographic view; drag turns it (with a little momentum);
