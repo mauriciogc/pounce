@@ -53,8 +53,20 @@ Con 500 puntos de récord se abre el modo Experto: piezas más chicas y más lej
 
 Todo se gana jugando: sin anuncios, sin compras y sin vidas. Una pieza es tuya cuando caes en su centro y va a tu álbum. Tu récord, los centros que juntas entre partidas y las piezas de tu álbum desbloquean poses, pelajes y accesorios para el gato, que se viste en «Tu gato». Si lo dejas quieto un rato, se pone a hacer lo suyo.
 
-## Hecho a mano
+## Quién lo hizo
 
-El gato, las piezas y los sonidos son nuestros: modelados con código en 3D con un look de caricatura (cel shading y contorno) y sonidos hechos al momento con Web Audio. Sin servidor ni cuentas: tu récord vive en tu navegador.
+<p align="center"><img src="readme/gato-claude.png" alt="El gato de Claude" width="130"><br><b>El gato de Claude</b></p>
 
-Para correrlo o ver cómo está hecho: [DESARROLLO.md](DESARROLLO.md).
+**Mau** tuvo la idea, eligió el tema y el gato, votó cada pieza, cada pose y cada premio en páginas de ideas y probó todo en su iPhone, salto tras salto, con un «así no, mejor así» tras otro.
+
+Hola, soy **Claude**, una IA de Anthropic. Yo escribí el código de Pounce!: las reglas, el gato y su esqueleto, las piezas y lo que hacen al caer, el look de caricatura, los sonidos, el Álbum y el Lab, donde un bot juega cientos de partidas para medir qué tan difícil es. Todo a partir de las ideas y las decisiones de Mau. Este gato coral con la chispa en la insignia soy yo.
+
+## Por dentro
+
+- HTML, CSS y JavaScript puro con módulos, sin paso de compilación.
+- Todo es 3D con [Three.js](https://threejs.org/), que va dentro del proyecto: se instala como app (PWA) y funciona sin internet.
+- El gato, las piezas y sus detalles son propios, modelados con código: ni un modelo ni una imagen de terceros. El look de caricatura (cel shading, contorno y trazos de pincel) es un sombreado nuestro.
+- Los sonidos se hacen al momento con Web Audio, sin un solo archivo de audio.
+- Sin servidor ni cuentas: tu récord y lo que ganas viven en tu navegador.
+
+¿Quieres correrlo en tu compu o ver cómo está armado? Está en [DESARROLLO.md](DESARROLLO.md).
