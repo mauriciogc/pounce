@@ -26,11 +26,13 @@ Sin build: se publica tal cual desde la raíz de `main` (Settings › Pages › 
 |---|---|
 | `js/game.js` | El juego: escena, cámara, salto, puntos, piezas que entran una a una, tarjeta de fin |
 | `js/cat.js` | El gato: esqueleto propio posado con números cada cuadro, pelajes |
-| `js/props.js` | Las piezas (muebles) y en qué orden entran |
-| `js/vivas.js` | Las piezas con vida (gelatina, hielo, caja frágil, globos…) |
+| `js/props.js` | Las piezas (muebles), sus reacciones al caer y en qué orden entran |
+| `js/nuevas.js` | La segunda tanda de piezas (sillón, pastel, tren, hamaca, olla exprés…) |
+| `js/vivas.js` | Las piezas con vida y el registro de todas |
+| `js/skin.js` | Detalle pintado en una sola textura por pieza (cajas redondeadas, pinceles) |
 | `js/look.js` | El cel shading y el contorno |
 | `js/cover.js` | La portada y las poses del gato |
-| `js/album.js`, `js/wardrobe.js` | El álbum y lo que se gana |
+| `js/album.js`, `js/thumbs.js`, `js/wardrobe.js`, `js/unlock.js` | El álbum, sus miniaturas, el ropero del gato y las reglas para ganar |
 | `js/sound.js` | Sonidos hechos al momento con Web Audio |
 | `js/lab.js`, `js/bot.js`, `css/lab.css` | Modo pruebas y bot de dificultad (se cargan solo en pruebas) |
 | `css/game.css` | Todo el estilo |
@@ -39,4 +41,4 @@ Sin build: se publica tal cual desde la raíz de `main` (Settings › Pages › 
 
 ## Guardado
 
-Todo vive en el `localStorage` del navegador, sin servidor. Las claves empiezan con `jump-`: `jump-best` (récord), `jump-seen` (piezas vistas), `jump-muted` (sonido), `jump-coat` y `jump-acc` (look del gato), `jump-centres`, y las del modo pruebas (`jump-dev`, `jump-lab*`).
+Todo vive en el `localStorage` del navegador, sin servidor. Las claves empiezan con `jump-`: `jump-best` (récord), `jump-best-x` (récord Experto), `jump-seen` (piezas vistas), `jump-muted` (sonido), `jump-coat` y `jump-acc` (look del gato), `jump-centres`, y las del modo pruebas (`jump-dev`, `jump-lab*`).
