@@ -74,7 +74,7 @@ export function mount(G) {
           <div class="lab-two"><button type="button" data-act="zero">Desde 0</button><button type="button" data-act="copyreal">Copiar el real</button></div>
           <p class="lab-info">Es una copia solo para pruebas: aquí ganas y reinicias sin tocar tu avance de verdad. Al cambiar algo empieza otra partida.</p></section>
         <section><h4>Poses</h4>
-          <label class="lab-field">Pose${sel('pose', list.map(([k, p]) => [k, `${p.name} · ${p.by.best === 0 ? 'de inicio' : p.by.best ? `récord ${p.by.best.toLocaleString('es-MX')}` : p.by.centres ? `${p.by.centres} centros` : `pieza: ${G.nameOf ? G.nameOf(p.by.piece) : p.by.piece}`}`]), pick)}</label>
+          <label class="lab-field">Pose${sel('pose', list.map(([k, p]) => [k, `${p.name} · ${p.by.best === 0 ? 'de inicio' : p.by.best ? `récord ${p.by.best.toLocaleString('es-MX')}` : p.by.xbest ? `Experto ${p.by.xbest}` : p.by.centres ? `${p.by.centres} centros` : `pieza: ${G.nameOf ? G.nameOf(p.by.piece) : p.by.piece}`}`]), pick)}</label>
           <div class="lab-two"><button type="button" data-act="cover">Ver en la portada</button><button type="button" data-act="wait">Hacerla ya</button></div>
           <p class="lab-info">«Hacerla ya»: la de espera, con el gato quieto en una pieza.</p></section>`;
     } else if (tab === 'bot') {

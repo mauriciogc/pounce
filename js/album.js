@@ -25,7 +25,8 @@ const fmt = n => n.toLocaleString('es-MX');
 const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.',
   tigre: 'Naranja encendido con rayas negras de verdad.', vaquita: 'Blanco con manchas negras y una oreja oscura.', calico: 'Tres colores: blanco, naranja y negro, como el de la abuela.',
   puntas: 'Crema con cara, orejas, patas y cola de chocolate. Ojos azules.', carey: 'Negro moteado de naranja y canela.', nevado: 'Gris de nieve con pintas de anillo.',
-  atardecer: 'Del lomo morado a la panza dorada, con su sol.', galaxia: 'Azul de noche con nubes rosas, estrellas y la cola de oro.', arcoiris: 'Seis rayas de colores en el lomo.', dorado: 'De oro con brillitos. El más difícil.' };
+  atardecer: 'Del lomo morado a la panza dorada, con su sol.', galaxia: 'Azul de noche con nubes rosas, estrellas y la cola de oro.', arcoiris: 'Seis rayas de colores en el lomo.', dorado: 'De oro con brillitos. El más difícil.',
+  brasa: 'Carbón con rayas que brillan como brasas. Solo en Experto.', eclipse: 'Azul noche, casi negro, con aros de oro en los ojos. Solo en Experto.' };
 const ABOUT = {
   caja: 'La de siempre: firme y ancha.', maleta: 'Con ruedas y cierre; cae plano.', libros: 'Una pila de libros de lomo dorado.',
   cobijas: 'Dobladas a rayas; se hunde un poco al caer.', lavadora: 'Alta y cuadrada, con patas y cajón.', puff: 'Suave: se hunde al caer y rebota.',
@@ -44,6 +45,7 @@ const ABOUT = {
   presion: 'Cada vapor te da un saltito; al tercero, fuera.', despertador: 'Suena, brinca y te avienta de lado.', tren: 'Va y viene: suelta del lado bueno.',
   aspiradora: 'Gira en su lugar: saltas hacia donde miras.',
   // poses
+  'p:reverencia': 'Hace una reverencia, como al final de una función. Solo en Experto.', 'p:trofeo': 'Sentado muy derecho en el garrafón, como trofeo. Solo en Experto.',
   'p:caja': 'Sentado en su caja, esperando.', 'p:siesta': 'Cabecea en el cojín.', 'p:estira': 'Se estira de puntitas.',
   'p:mariposa': 'Sigue a una mariposa con la mirada.', 'p:cola': 'Se asoma a ver su cola.',
   'p:lavar': 'Se pasa la pata por la cara y la oreja.', 'p:pan': 'Echado como hogaza, sin patas a la vista.', 'p:bostezo': 'Un bostezo enorme de vez en cuando.',
@@ -99,10 +101,12 @@ const has = (key, by) => got(key, by, G.P);
 const SPARK = '<svg class="mk" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5 12.3 7.7 18.5 10 12.3 12.3 10 18.5 7.7 12.3 1.5 10 7.7 7.7Z"/></svg>';
 const RINGS = '<svg class="mk rings" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="3.6"/></svg>';
 const isPiece = by => by.piece !== undefined;
-const amount = by => by.best ?? by.centres;
+const amount = by => by.best ?? by.xbest ?? by.centres;
+// Experto-only prizes (17 dic 2026): the record sparkle on a red chip, the Experto colour (--xp).
+const isX = by => by.xbest !== undefined;
 // The first locked one of each way in a list is always near (it's «the next one»).
-const firsts = items => { const out = new Set(); for (const w of ['best', 'centres']) { const f = items.find(([k, by]) => by[w] !== undefined && !has(k, by)); if (f) out.add(f[0]); } return out; };
-const nearBy = (by, first) => isPiece(by) ? G.seen.has(by.piece) || G.won.has(by.piece) : near(by.best !== undefined ? G.best : G.centres, amount(by), first);
+const firsts = items => { const out = new Set(); for (const w of ['best', 'xbest', 'centres']) { const f = items.find(([k, by]) => by[w] !== undefined && !has(k, by)); if (f) out.add(f[0]); } return out; };
+const nearBy = (by, first) => isPiece(by) ? G.seen.has(by.piece) || G.won.has(by.piece) : near(by.best !== undefined ? G.best : isX(by) ? G.P.bestX || 0 : G.centres, amount(by), first);
 // The small picture of a piece, for marks.
 function mini(kind, ink) {
   const id = 'm' + Math.random().toString(36).slice(2); let now = true, src = '';
@@ -110,14 +114,15 @@ function mini(kind, ink) {
   now = false; return `<img id="${id}" alt=""${src ? ` src="${src}"` : ''}>`;
 }
 // The chip on a near locked card: sparkle + record, rings + centres, or the piece.
-const wayTag = by => isPiece(by) ? `<i class="ctg way piece" title="${G.nameOf(by.piece)}">${mini(by.piece, false)}</i>` : `<i class="ctg way">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</i>`;
+const wayTag = by => isPiece(by) ? `<i class="ctg way piece" title="${G.nameOf(by.piece)}">${mini(by.piece, false)}</i>` : `<i class="ctg way${isX(by) ? ' xp' : ''}"${isX(by) ? ' title="Récord Experto"' : ''}>${by.best !== undefined || isX(by) ? SPARK : RINGS}${fmt(amount(by))}</i>`;
 // A far one: a dashed place with its mark and what it needs; a piece one shows that piece in ink.
 const farSlot = by => isPiece(by)
   ? `<div class="scard slot way" role="img" aria-label="Se gana con una pieza que no has visto">${`<span class="pic">${mini(by.piece, true)}</span>`}<b>Una pieza nueva</b></div>`
+  : isX(by) ? `<div class="scard slot way xp" role="img" aria-label="Se gana con ${fmt(amount(by))} de récord Experto"><span class="pic big">${SPARK}${fmt(amount(by))}</span><b>récord Experto</b></div>`
   : `<div class="scard slot way" role="img" aria-label="Se gana con ${fmt(amount(by))} ${by.best !== undefined ? 'de récord' : 'centros'}"><span class="pic big">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</span><b>${by.best !== undefined ? 'de récord' : 'centros'}</b></div>`;
 // What a locked one needs, in the detail and on Tu gato's sticker: the line, and a bar unless it's a piece.
-const needs = by => `<p class="sstat${isPiece(by) ? ' way' : ''}">${isPiece(by) ? mini(by.piece, false) : ''}${howLine(by, G.P, G.nameOf)}</p>${isPiece(by) ? '' : (({ have, need }) => bar(have, need))(along(by, G.P))}`;
-const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS} o cayendo en el centro de una pieza`;
+const needs = by => `<p class="sstat${isPiece(by) ? ' way' : ''}${isX(by) ? ' xp' : ''}">${isPiece(by) ? mini(by.piece, false) : ''}${howLine(by, G.P, G.nameOf)}</p>${isPiece(by) ? '' : (({ have, need }) => bar(have, need))(along(by, G.P))}`;
+const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS}, cayendo en el centro de una pieza o, en rojo, con tu récord Experto`;
 const poseEntries = () => Object.entries(POSES).map(([k, p]) => ['pose:' + k, p.by]);
 const poseNear = id => { const p = POSES[id]; return has('pose:' + id, p.by) || nearBy(p.by, firsts(poseEntries()).has('pose:' + id)); };
 // Only what can be opened: pieces you have seen, poses won or near.

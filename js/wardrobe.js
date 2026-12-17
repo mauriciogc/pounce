@@ -25,6 +25,9 @@ export const COLORS = [
   { id: 'galaxia', name: 'Galaxia', by: { best: 10000 }, sw: '#262c6a' },
   { id: 'arcoiris', name: 'Arcoíris', by: { centres: 1500 }, sw: '#b08aff' },
   { id: 'dorado', name: 'Dorado', by: { best: 15000 }, sw: '#f2c24a' },
+  // Only with the Experto record (17 dic 2026).
+  { id: 'brasa', name: 'Brasa', by: { xbest: 200 }, sw: '#2a2226' },
+  { id: 'eclipse', name: 'Eclipse', by: { xbest: 600 }, sw: '#15172e' },
 ];
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -220,6 +223,59 @@ function turtle() {
   for (const s of [-1, 1]) { const st = part(new THREE.TorusGeometry(.1, .012, 8, 20, Math.PI * 1.1), strap, { line: false }); st.rotation.y = Math.PI / 2; st.position.set(s * .08, .06, .1); hold.add(st); }
   hold.position.set(0, .16, -.13); return { at: 'chest', g: hold };
 }
+// Experto prizes (17 dic 2026, Mau: «hazlo directo»; ideas in dev/experto.html). Won only with the Experto record.
+// Ninja band: red cloth round the forehead, knotted at the back; the two tails flutter, and lift when the cat goes
+// up or down (the scarf's spring, cat.scarfS).
+function ninjaBand(cat) {
+  const g = new THREE.Group(), red = M(0xd9363e, { surface: 'fabric', side: THREE.DoubleSide }), dark = M(0xa3242c, { surface: 'fabric' });
+  // Sits just outside the head's ellipsoid: narrower at the top edge, wider at the bottom one.
+  const band = part(new THREE.CylinderGeometry(1, 1.25, .075, 56, 1, true), red); band.scale.set(.252, 1, .23); g.add(band);
+  for (const [y, k] of [[.036, 1.005], [-.036, 1.255]]) { const e = part(new THREE.TorusGeometry(1, .03, 6, 56), dark, { line: false }); e.rotation.x = Math.PI / 2; e.scale.set(.252 * k, .23 * k, .3); e.position.y = y; g.add(e); }
+  const knot = part(new THREE.SphereGeometry(.042, 14, 10), red); knot.scale.set(1.2, .9, .7); knot.position.set(0, 0, -.225); g.add(knot);
+  const tails = [];
+  for (const s of [-1, 1]) {
+    let at = new THREE.Group(); at.position.set(s * .02, -.01, -.24); at.rotation.set(-.85 - (s > 0 ? .3 : 0), s * .3, 0); g.add(at);
+    const segs = [];
+    for (let i = 0; i < 4; i++) {
+      const w = .052 - i * .007, seg = part(new THREE.BoxGeometry(w, .009, .07), i === 3 ? dark : red); seg.position.z = -.035; at.add(seg); segs.push(at);
+      const next = new THREE.Group(); next.position.z = -.07; at.add(next); at = next;
+    }
+    tails.push([segs, s]);
+  }
+  g.position.set(0, .14, -.005); g.rotation.x = .12;
+  return { at: 'head', g, tick: t => tails.forEach(([segs, s]) => segs.forEach((sg, i) => {
+    if (i === 0) return; // the first piece hangs from the knot as it is set
+    const lift = Math.max(-1, Math.min(1, cat.scarfS || 0));
+    sg.rotation.x = .22 + lift * .22 + Math.sin(t * 6.5 - i * .9 + s) * .14;
+    sg.rotation.y = Math.sin(t * 4.3 - i * .8 + s * 1.7) * .22;
+  })) };
+}
+// Pilot's goggles: brown leather, amber glass. Up on the forehead while the cat is still; they come down over the
+// eyes when it charges a jump (its pupils widen: cat.p.pupil) and stay down through the jump.
+function goggles(cat) {
+  const g = new THREE.Group(), leather = M(0x7a4a2a, { surface: 'leather' }), cupM = M(0x5e3820, { surface: 'leather' }), brass = M(0xd9a440, { surface: 'glossy' });
+  const glass = flat(0xf2b230, { transparent: true, opacity: .62 }), shine = flat(0xffffff, { transparent: true, opacity: .75 });
+  const ring = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; ring.push(V(Math.sin(a) * .338, -.01, Math.cos(a) * .27)); }
+  g.add(part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring, true), 64, .018, 6, true), leather, { line: false }));
+  for (const s of [-1, 1]) {
+    const { p, n } = cat.surf(s * .135, -.005);
+    const hold = new THREE.Group(); hold.position.copy(p).addScaledVector(n, .02); hold.quaternion.setFromUnitVectors(V(0, 0, 1), n); g.add(hold);
+    const cup = part(new THREE.CylinderGeometry(.088, .096, .06, 28), cupM); cup.rotation.x = Math.PI / 2; cup.position.z = .025; hold.add(cup);
+    const rim = part(new THREE.TorusGeometry(.082, .014, 8, 32), brass, { line: false }); rim.position.z = .056; hold.add(rim);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(.074, 28), glass); lens.position.z = .058; hold.add(lens);
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(.016, .07), shine); st.position.set(.025, .01, .06); st.rotation.z = -.6; hold.add(st);
+  }
+  const c = cat.surf(0, .01), br = part(new THREE.CylinderGeometry(.014, .014, .07, 8), cupM, { line: false });
+  br.rotation.z = Math.PI / 2; br.position.copy(c.p).addScaledVector(c.n, .05); g.add(br);
+  const UP = -.6; let down = 0, hold = 0, last = 0; g.rotation.x = UP;
+  return { at: 'head', g, tick: t => {
+    const dt = last ? Math.min(.1, Math.max(0, t - last)) : 0; last = t;
+    if ((cat.p?.pupil || 1) > 1.05) hold = 1.2; else hold -= dt;
+    const want = hold > 0 ? 1 : 0;
+    down += (want - down) * (1 - Math.exp(-dt * (want ? 16 : 3.5)));
+    g.rotation.x = UP * (1 - down);
+  } };
+}
 export const SLOTS = [
   { id: 'cabeza', name: 'Cabeza' }, { id: 'ojos', name: 'Ojos' }, { id: 'hocico', name: 'Hocico' },
   { id: 'pecho', name: 'Pecho' }, { id: 'espalda', name: 'Espalda' },
@@ -241,6 +297,8 @@ export const ACCS = [
   { id: 'corona', slot: 'cabeza', name: 'Corona de papel', the: 'La corona de papel', by: { best: 4000 }, about: 'De papel dorado.', make: crown },
   { id: 'medalla', slot: 'pecho', name: 'Medalla de oro', the: 'La medalla de oro', by: { best: 2500 }, about: 'Para los que llegan lejos.', make: medal },
   { id: 'capa', slot: 'espalda', name: 'Capa', the: 'La capa', by: { piece: 'silla' }, about: 'Roja, con broche dorado.', make: cape },
+  { id: 'ninja', slot: 'cabeza', name: 'Banda ninja', the: 'La banda ninja', by: { xbest: 100 }, about: 'Roja; las colitas ondean al saltar.', make: ninjaBand },
+  { id: 'piloto', slot: 'ojos', name: 'Visor de piloto', the: 'El visor de piloto', by: { xbest: 300 }, about: 'Sube a la frente; baja al cargar el salto.', make: goggles },
   { id: 'alas', slot: 'espalda', name: 'Alitas', the: 'Las alitas', by: { piece: 'globo' }, about: 'Aletean despacio.', make: wings },
 ];
 export const accById = id => ACCS.find(a => a.id === id);

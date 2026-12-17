@@ -34,6 +34,11 @@ export const COATS = {
   atardecer: { ...LILA, fur: 0xf6a06a, paint: 'atardecer', cream: 0xfff0d8, sheen: 0xffe0c0, ink: 0x3a1c40, line: 0x3a1c40, mouth: 0x8a4a6a, whisk: 0x3a1c40, iris: 0xf2d04e, shin: 0xffc8a8, pink: 0xe9808a, inner: 0xffd8d0, ears: [0x7a5ad0, 0x7a5ad0], limb: 0xf08a7a, tailC: 0x7a5ad0, tip: 0xffd06a },
   galaxia: { ...LILA, fur: 0x262c6a, paint: 'galaxia', cream: 0xd8d4ff, sock: 0xd8d4ff, sheen: 0x9aa8ff, ink: 0x0c0e28, line: 0x0c0e28, mouth: 0x8a86c0, whisk: 0xfff2c0, iris: 0xf2c14e, shin: 0x6a5ac0, pink: 0xd06ac8, inner: 0xd06ac8, tailC: 0x323a86, tip: 0xffd24a },
   arcoiris: { ...LILA, fur: 0xfaf6ff, paint: 'arcoiris', sheen: 0xffffff, ink: 0x2a2150, line: 0x2a2150, mouth: 0x7a5a78, whisk: 0x2a2150, iris: 0xe85a9a, shin: 0xffd0e0, ears: [0xff8a8a, 0x8ab8ff], limb: 0xfaf6ff, tailC: 0xb08aff, tip: 0xffd24a },
+  // Experto only (17 dic 2026). Brasa: charcoal with glowing orange stripes, the Lila's white marks, gold eyes and a
+  // warm sheen on the edges. Eclipse: night blue nearly black, dark marks, a gold ring round each eye (eyeRing) and a
+  // gold tail tip.
+  brasa: { ...LILA, fur: 0x2a2226, paint: 'brasa', sheen: 0xff8a4a, ink: 0x120c0e, line: 0x120c0e, mouth: 0xa0706a, whisk: 0xf2d8c0, iris: 0xf2b230, shin: 0x6a4a4a, pink: 0xc0706a, inner: 0xd98a6a, tip: 0xffffff },
+  eclipse: { ...LILA, fur: 0x15172e, cream: 0x262a52, sock: 0x262a52, shin: 0x262a52, sheen: 0x7a84d8, ink: 0x05060f, line: 0x05060f, mouth: 0x8a86c0, whisk: 0xf2e3b0, iris: 0xf2c14e, pink: 0x6a5a9a, inner: 0x4a4a8a, eyeRing: 0xf2c14e, tip: 0xf2c14e },
   dorado: { ...LILA, fur: 0xf2c24a, paint: 'dorado', cream: 0xfff6d6, sheen: 0xfff6c0, ink: 0x3a2608, line: 0x3a2608, mouth: 0x8a5a20, whisk: 0x5a3a10, iris: 0x2ec4b0, shin: 0xffe6a0, pink: 0xe99a6a, inner: 0xffe2b0, tailC: 0xe0a428, tip: 0xfff6d6 },
 };
 let C = COATS.naranja;
@@ -147,6 +152,17 @@ const PAINT = {
     // A rainbow arching over the eyes, from cheek to cheek.
     head(c, w, h) { const cols = ['#ff7a7a', '#ffa64d', '#ffd84d', '#6ad08a', '#5ab0ff', '#b08aff']; c.lineWidth = h * .035; c.lineCap = 'round';
       cols.forEach((col, i) => { c.strokeStyle = col; c.beginPath(); c.ellipse(w * .25, h * .5, w * (.19 - i * .018), h * (.42 - i * .04), 0, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); }); },
+  },
+  brasa: {
+    // Embers: each stripe is an orange glow with a hot yellow core.
+    body(c, w, h) { const rows = []; for (let v = .16; v < .88; v += .09) rows.push(v);
+      for (const [col, blur, k] of [['#ff4a12', 7, 1.25], ['#ff8a2a', 2, .9], ['#ffd06a', 1, .4]]) { c.fillStyle = col; c.filter = `blur(${blur}px)`;
+        for (const v of rows) { const half = w * (.19 - Math.abs(v - .5) * .12) * (k > 1 ? 1.05 : 1);
+          c.beginPath(); c.moveTo(w * .25 - half, v * h); c.quadraticCurveTo(w * .25, v * h - h * .045 * k, w * .25 + half, v * h); c.quadraticCurveTo(w * .25, v * h + h * .03 * k, w * .25 - half, v * h); c.fill(); } } },
+    head(c, w, h) {
+      for (const [col, blur, k] of [['#ff4a12', 5, 1.4], ['#ff8a2a', 1.5, 1], ['#ffd06a', .8, .45]]) { c.fillStyle = col; c.filter = `blur(${blur}px)`;
+        for (const du of [-.04, 0, .04]) blob(c, w, w * (.25 + du), h * .2, w * .011 * k, h * .08 * k);
+        for (const s of [-1, 1]) for (const dv of [0, .09]) blob(c, w, w * (.25 + s * .16), h * (.42 + dv), w * .045 * k, h * .014 * k, s * .35); } },
   },
   dorado: {
     body(c, w, h) { const r = rng(77); c.fillStyle = '#d99a1e'; c.filter = 'blur(2px)';
@@ -291,6 +307,7 @@ export class Cat {
       const ridge = part(new THREE.SphereGeometry(1, 24, 14), furM(), { line: false }); ridge.scale.set(.112, .06, .03); ridge.position.y = .03; lid.add(ridge);
       const lash = []; for (let i = 0; i <= 10; i++) { const x = -.1 + .2 * i / 10; lash.push(V(x, .03 - .06 * Math.sqrt(Math.max(0, 1 - (x / .112) ** 2)), .006)); }
       lid.add(new THREE.Mesh(tube(lash, .008), inkM));
+      if (C.eyeRing) { const ring = new THREE.Mesh(new THREE.RingGeometry(.094, .118, 40), flat(C.eyeRing)); ring.scale.y = 1.06; ring.position.z = -.001; g.add(ring); }
       this.eyes.push({ open, pup });
       const z = .003;
       const arc = []; for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; arc.push(V(Math.cos(a) * .055, Math.sin(a) * .04 - .01, z)); }

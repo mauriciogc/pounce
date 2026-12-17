@@ -160,8 +160,28 @@ Object.assign(POSES, {
       return { ...idle(t), crouch: .15 * env, roll: w * .2 * env, headYaw: w * .7 * env + (1 - env) * Math.sin(t * .45) * .2, headTilt: -w * .3 * env, earBack: env * (.6 + w * .4), eyeOpen: 1 - env * .95, arms: .1 + env * .3, splay: env * .4, tailA: .5 + env * .6, tailWag: .04 + env * 1.2, squash: 1 - env * .05 };
     } },
 });
+// Experto only (17 dic 2026, Mau: «hazlo directo»; ideas in dev/experto.html).
+Object.assign(POSES, {
+  // Standing on the box, it bows like at the end of a show: leans in, one arm ahead (paw) and the other back, eyes
+  // shut; holds it; straightens up proud with the tail high; a pause, and again.
+  reverencia: { name: 'La reverencia', by: { xbest: 400 }, piece: 'caja',
+    pose: t => {
+      const c = t % 5.2, bow = c < .9 ? smooth(c / .9) : c < 2 ? 1 : 1 - smooth((c - 2) / .8), proud = c < 2.4 ? 0 : c < 2.9 ? smooth((c - 2.4) / .5) : c < 4.3 ? 1 : 1 - smooth((c - 4.3) / .9);
+      const r = idle(t);
+      return { ...r, crouch: .1 * bow, pitch: .62 * bow - .08 * proud, arch: .45 * bow, arms: .1 + .75 * bow, paw: .55 * bow, elbow: .2 + .25 * bow, splay: .05,
+        headPitch: lerp(lerp(r.headPitch, .5, bow), -.25, proud), headYaw: r.headYaw * (1 - bow) * (1 - proud) + .35 * proud, headTilt: lerp(r.headTilt, .06, Math.max(bow, proud)),
+        eyeOpen: 1 - .9 * bow - .35 * proud, earBack: .25 * bow, stretch: 1 + .06 * proud,
+        tailA: lerp(.42, 1.35, proud) - .3 * bow, tailBend: lerp(.26, .05, proud), tailWag: .05 + .1 * proud, tailHz: 1.4 };
+    } },
+  // Sitting up very straight on top of the water jug like a trophy, the tail curled round the paws, looking far off
+  // to the side (never at the camera). Now and then it lifts its chin a little more.
+  trofeo: { name: 'En el garrafón', by: { xbest: 800 }, piece: 'garrafon',
+    pose: t => { const c = t % 6, chin = c > 3.5 && c < 5.3 ? Math.sin((c - 3.5) / 1.8 * Math.PI) : 0;
+      return { ...REST, ...seat, pitch: -.38, stretch: 1.12, arms: .02, elbow: .04, splay: -.06, headPitch: -.16 - .12 * chin, headYaw: .62 + Math.sin(t * .25) * .06, headTilt: -.03,
+        eyeOpen: .7 - .15 * chin, earBack: -.05, tailA: -.75, tailBend: .42, tailWag: .015, tailHz: .8 }; } },
+});
 // In order: from the start, then by record, by centres and by piece (Mau, 16 dic 2026: mixed, see js/unlock.js).
-const rank = ({ by }) => by.best !== undefined ? by.best : by.centres !== undefined ? 1e6 + by.centres : 2e6;
+const rank = ({ by }) => by.best !== undefined ? by.best : by.centres !== undefined ? 1e6 + by.centres : by.xbest !== undefined ? 3e6 + by.xbest : 2e6;
 for (const [k, v] of Object.entries(POSES).sort((a, b) => rank(a[1]) - rank(b[1]))) { delete POSES[k]; POSES[k] = v; }
 
 // The poses won so far. P: { best, centres, pieces, all } (js/unlock.js).

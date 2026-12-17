@@ -41,7 +41,7 @@ const MODE = 'jump-mode', BESTX = 'jump-best-x', XPSEEN = 'jump-xp-seen', XP_OPE
 const XPSET = { size: .78, gap: 1.3, grow: 35, liveFrom: 10, liveGap: 2, centre: .13, pts: 10, rim: .3, pace: 1.3 };
 let bestX = store.get(BESTX, 0);
 let XP = store.get(MODE, 'normal') === 'experto' && best >= XP_OPEN ? XPSET : null;
-startBest = XP ? bestX : best; let startNormal = best; // prizes always go by the normal record
+startBest = XP ? bestX : best; let startNormal = best, startX = bestX; // prizes go by the normal record, the Experto ones by bestX
 // Played at least once: until then the cover has only Jugar, no Álbum or Tu gato (Mau, 16 dic 2026).
 const PLAYED = 'jump-played';
 // Test mode (see the Lab corner below): { piece, from }. While it is on, records are not saved.
@@ -49,7 +49,7 @@ let lab = null;
 // The cover (Mau, 15 dic 2026): the game opens on the first piece, close, with the cat in a pose won with the record
 // (js/cover.js), at random. Not in test mode (the Lab shows any of them). Its first piece and the way to the next are set.
 let coverId = null;
-if (!store.get('jump-dev', 0)) { const won = wonPoses({ best, centres: store.get('jump-centres', 0), pieces: new Set(store.get('jump-pieces', [])) }); coverId = won[Math.floor(Math.random() * won.length)]; }
+if (!store.get('jump-dev', 0)) { const won = wonPoses({ best, bestX: store.get('jump-best-x', 0), centres: store.get('jump-centres', 0), pieces: new Set(store.get('jump-pieces', [])) }); coverId = won[Math.floor(Math.random() * won.length)]; }
 let firstKind = coverId ? POSES[coverId].piece : null, firstDir = coverId ? new THREE.Vector3(-1, 0, 0) : null;
 // Points read the Mexican way: 12,345.
 const fmt = n => n.toLocaleString('es-MX');
@@ -319,7 +319,7 @@ const allWon = () => !!lab?.all;
 const uBest = () => allWon() ? 1e9 : best, uCentres = () => allWon() ? 1e9 : totalCentres();
 let wonPieces = new Set(store.get(PIECES, [])), gotNow = [];
 // Everything a prize can ask for (js/unlock.js); `all` is the Lab's «Todo ganado».
-const prog = () => ({ best: uBest(), centres: uCentres(), shownCentres: totalCentres(), pieces: wonPieces, all: allWon() });
+const prog = () => ({ best: uBest(), bestX: allWon() ? 1e9 : bestX, centres: uCentres(), shownCentres: totalCentres(), pieces: wonPieces, all: allWon() });
 const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && got('coat:' + c.id, c.by, prog()) ? c.id : 'lila'; };
 // What it wears, one per place ({ slot: id }, Mau 16 dic 2026); only what is already won counts.
 const accNow = () => { const o = outfit(store.get(ACC, null)); for (const k in o) if (!got('acc:' + o[k], accById(o[k]).by, prog())) delete o[k]; return o; };
@@ -497,8 +497,8 @@ function wonThisGame() {
   const before = totalCentres(), total = before + centres; store.set(CENTRES, total);
   const coat = coatNow(), acc = accNow();
   // Prizes are won by record, centres or a piece in the album (js/unlock.js): won now = got after, not before.
-  const was = { best: startNormal, centres: before, pieces: new Set([...wonPieces].filter(k => !gotNow.includes(k))) };
-  const now = { best, centres: total, pieces: wonPieces };
+  const was = { best: startNormal, bestX: startX, centres: before, pieces: new Set([...wonPieces].filter(k => !gotNow.includes(k))) };
+  const now = { best, bestX, centres: total, pieces: wonPieces };
   const fresh = prizes().filter(z => got(z.key, z.by, now) && !got(z.key, z.by, was));
   const chips = [
     ...gotNow.map(k => ({ t: nameOf(k), k: 'al álbum', c: 'piece', pic: { type: 'piece', kind: k } })),
@@ -510,7 +510,7 @@ function wonThisGame() {
     // halfway once you've met its piece in a game, and has no bar: just which piece to land on.
     const seen = new Set(store.get(SEEN, ['caja'])), cands = [];
     for (const c of ['pose', 'color', 'acc']) {
-      const best1 = prizes().filter(z => z.c === c && !got(z.key, z.by, now) && (z.by.piece === undefined || seen.has(z.by.piece)))
+      const best1 = prizes().filter(z => z.c === c && !got(z.key, z.by, now) && (z.by.piece === undefined || seen.has(z.by.piece)) && (z.by.xbest === undefined || (XP && bestX > 0)))
         .map(z => { const { have, need } = along(z.by, now); return { z, have, need, r: z.by.piece !== undefined ? .5 : have / need }; })
         .sort((x, y) => y.r - x.r)[0];
       if (best1) cands.push({ t: best1.z.long, have: best1.have, need: best1.need, r: best1.r, piece: best1.z.by.piece !== undefined, line: cardLine(best1.z.by, now, nameOf), pic: best1.z.pic(coat, acc, true) });
@@ -610,7 +610,7 @@ function restart(quiet) {
   overEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { overEl.hidden = true; };
   stage.classList.remove('ended');
   for (const p of plats) { world.remove(p.g); free(p.g); }
-  plats = []; kinds = []; cur = 0; combo = 0; landed = 0; maxCombo = 0; centres = 0; applyMode(); startBest = XP ? bestX : best; startNormal = best; gotNow = [];
+  plats = []; kinds = []; cur = 0; combo = 0; landed = 0; maxCombo = 0; centres = 0; applyMode(); startBest = XP ? bestX : best; startNormal = best; startX = bestX; gotNow = [];
   runs.length = 0; for (const m of [...temps]) env.remove(m); sinceLive = 0; liveGap = 3; lastLive = nextLive = null; slide = glide = bounce = null;
   document.getElementById('hud').removeAttribute('aria-hidden');
   score = 0; pieceN = lab?.from ?? 0; seenNow.clear(); seenBefore = new Set(store.get(SEEN, ['caja'])); hideNote();
@@ -1043,7 +1043,7 @@ const albumBtn = document.getElementById('albumBtn'), catBtn = document.getEleme
 // What you've already looked at in the album, so what you just won says «Nuevo» on the cover buttons and its card
 // (impeccable critique: no moment rewarded the collector). The first time, everything won so far counts as seen.
 const VIEWED = 'jump-viewed';
-const realProg = () => ({ best, centres: totalCentres(), pieces: wonPieces });
+const realProg = () => ({ best, bestX, centres: totalCentres(), pieces: wonPieces });
 const wonIds = () => [...[...wonPieces].map(k => 'piece:' + k), ...prizes().filter(z => got(z.key, z.by, realProg())).map(z => z.key)];
 if (!store.get(VIEWED, null)) store.set(VIEWED, wonIds());
 const viewed = new Set(store.get(VIEWED, []));
