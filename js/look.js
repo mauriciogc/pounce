@@ -2,9 +2,7 @@
 import * as THREE from 'three';
 
 // The cat's coat ('lila', 'negro' or 'naranja'); set before building a Cat.
-// style: 'cel' (the game) or 'toy' (experiment in dev/juguete.html); read when materials are built.
-// round: in 'toy', how much rounder roundBox makes its edges (props.js).
-export const look = { fur: 'lila', style: 'cel', round: 0 };
+export const look = { fur: 'lila' };
 
 /* Cel shading:
    two tones with a clean cut, shadows in a cool colour (the ambient light), a brush-stroke edge
@@ -68,53 +66,7 @@ function celMat(color, o, spec) {
 export function M(color, o = {}) {
   const { surface = 'soft', ...rest } = o, keep = {};
   for (const k of ['map', 'transparent', 'opacity', 'side']) if (k in rest) keep[k] = rest[k];
-  if (look.style === 'toy') return toyMat(color, keep, surface, rest);
   return celMat(color, keep, surface === 'glossy' || surface === 'enamel' || surface === 'leather' ? 1 : 0);
-}
-
-/* Toy look (experiment, dev/juguete.html; the game stays cel): soft physical shading, no ink line.
-   Shadows keep the object's own hue instead of going brown/grey, a soft light rim on the silhouette,
-   and a little darkening near the floor so pieces sit down. Needs scene.environment to shine. */
-const TOY_ROUGH = { glossy: .22, enamel: .3, leather: .42, soft: .55, paper: .7, cardboard: .62, fabric: .85, fur: .7 };
-let toyGrain;
-function grainTex() { // fine speckle used as a bump on matte surfaces, so they read as a material, not plastic
-  if (toyGrain) return toyGrain;
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256, 256);
-  for (let i = 0; i < d.data.length; i += 4) { const v = 118 + Math.random() * 20 + (Math.random() < .02 ? 40 : 0); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
-  x.putImageData(d, 0, 0); toyGrain = new THREE.CanvasTexture(c); toyGrain.wrapS = toyGrain.wrapT = THREE.RepeatWrapping; toyGrain.repeat.set(3, 3);
-  return toyGrain;
-}
-export const TOY = { uShade: { value: .6 }, uRim: { value: .22 }, uAO: { value: .3 } };
-function toyMat(color, keep, surface, rest) {
-  const shiny = surface === 'glossy' || surface === 'enamel' || surface === 'leather';
-  const soft = surface === 'fur' || surface === 'fabric';
-  const m = new THREE.MeshPhysicalMaterial({
-    color, roughness: TOY_ROUGH[surface] ?? .55, metalness: Math.min(rest.metalness ?? 0, .5),
-    clearcoat: shiny ? 1 : .25, clearcoatRoughness: shiny ? .12 : .4,
-    sheen: soft ? .35 : 0, sheenRoughness: .5, sheenColor: rest.sheenColor ?? 0xffffff,
-    ...keep,
-  });
-  if (surface === 'cardboard' || surface === 'paper' || surface === 'fabric') { m.bumpMap = grainTex(); m.bumpScale = .6; }
-  m.userData.spec = shiny ? 1 : 0;
-  m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, TOY);
-    sh.vertexShader = 'varying vec3 vToyPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vToyPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    sh.fragmentShader = 'varying vec3 vToyPos;\nuniform float uShade, uRim, uAO;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
-{ vec3 base = diffuseColor.rgb;
-  float l = dot(outgoingLight, vec3(.299, .587, .114)), bl = max(dot(base, vec3(.299, .587, .114)), 1e-3);
-  // Shade in the object's own hue: same brightness, base colour pushed a bit more saturated.
-  vec3 hue = base / bl; hue = mix(vec3(1.), hue, 1.25);
-  outgoingLight = mix(outgoingLight, max(hue * l, 0.), uShade * (1. - smoothstep(.05, .7, l / bl)));
-  vec3 vd = isOrthographic ? vec3(0., 0., 1.) : normalize(-vViewPosition);
-  float fr = pow(1. - clamp(dot(normal, vd), 0., 1.), 3.);
-  outgoingLight += mix(base, vec3(1.), .55) * uRim * fr;
-  // Near the floor a soft occlusion, tinted with the base colour.
-  float ao = 1. - uAO * (1. - smoothstep(0., .28, vToyPos.y));
-  outgoingLight *= mix(base * .8 + .2, vec3(1.), ao);
-}
-#include <opaque_fragment>`);
-  };
-  return m;
 }
 // Flat, unlit (drawn marks: mouth, happy eyes, decals).
 export const flat = (color, o = {}) => new THREE.MeshBasicMaterial({ color, ...o });
@@ -129,7 +81,7 @@ const OUT = new THREE.ShaderMaterial({
 // A mesh that casts shadow and carries its ink line: an inverted hull in a dark tone of its own colour.
 export function part(geo, mat, { line = true, cast = true, w } = {}) {
   const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true;
-  if (line && look.style !== 'toy') {
+  if (line) {
     const o = new THREE.Mesh(geo, OUT.clone());
     o.material.uniforms.w.value = w || .011;
     if (mat.color) o.material.uniforms.c.value = mat.color.clone().multiplyScalar(.3).lerp(new THREE.Color(0x1d1238), .4);

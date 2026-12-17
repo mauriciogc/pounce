@@ -2,7 +2,7 @@
 // so the same seed always builds the same piece. Returns { g, h, hit } with g's origin on the floor.
 // hit: { box: [halfX, halfZ] } or { r }.
 import * as THREE from 'three';
-import { look, M, flat, part, canvasTex } from './look.js';
+import { M, flat, part, canvasTex } from './look.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -15,7 +15,6 @@ export function seeded(seed) {
 
 // Box with rounded edges: an extruded rounded rectangle, standing up.
 export function roundBox(w, h, d, b = .07) {
-  if (look.style === 'toy' && look.round) b = Math.min(b * look.round, w * .45, h * .45, d * .45);
   const s = new THREE.Shape(), x = w / 2 - b, z = d / 2 - b, r = Math.min(b * .6, x, z);
   s.moveTo(-x + r, -z); s.lineTo(x - r, -z); s.quadraticCurveTo(x, -z, x, -z + r); s.lineTo(x, z - r); s.quadraticCurveTo(x, z, x - r, z);
   s.lineTo(-x + r, z); s.quadraticCurveTo(-x, z, -x, z - r); s.lineTo(-x, -z + r); s.quadraticCurveTo(-x, -z, -x + r, -z);
