@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { M, flat, part, canvasTex } from './look.js';
 import { seeded, roundBox, roundCyl, merge, compact, PROPS, NAMES, HOME_TIERS } from './props.js';
 import { NUEVAS } from './nuevas.js';
+import { softBox, deform } from './skin.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -326,15 +327,28 @@ function silla(env) {
   const gas = part(new THREE.CylinderGeometry(.045, .045, .3, 16), chrome); gas.position.y = .5; g.add(gas);
   const seat = new THREE.Group(); seat.position.y = .64; g.add(seat);
   seat.add(part(roundBox(.42, .08, .42, .02), metal));
-  const cushion = part(roundBox(1.0, .18, .95, .08), fabric); cushion.position.y = .06; seat.add(cushion);
-  const stitch = once('silla', () => canvasTex(256, 256, (c, s) => { c.strokeStyle = '#ffffff'; c.lineWidth = 5; c.setLineDash([12, 10]); c.beginPath(); c.roundRect(14, 14, s - 28, s - 28, 40); c.stroke(); }));
-  const stTop = new THREE.Mesh(new THREE.PlaneGeometry(.86, .82), flat(0xffffff, { map: stitch, transparent: true, opacity: .7 })); stTop.rotation.x = -Math.PI / 2; stTop.position.y = .245; seat.add(stTop);
+  // A thick, puffed-up cushion with four tufted buttons (it looked like a bare board).
+  const cg = softBox(1.0, .2, .95, .08, 8), tufts = [[-.22, -.2], [.22, -.2], [-.22, .2], [.22, .2]];
+  deform(cg, (x, y, z) => { const up = (y / .2) ** 3, u = Math.max(0, 1 - (2 * x) ** 2), v = Math.max(0, 1 - (2 * z / .95) ** 2); let dy = u * v * .06; for (const [a, b] of tufts) dy -= .035 * Math.exp(-((x - a) ** 2 + (z - b) ** 2) / .003); return [0, dy * up, 0]; });
+  { const P = cg.attributes.position, uv = cg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) + .5, P.getZ(i) / .95 + .5); uv.needsUpdate = true; }
+  cg.computeVertexNormals();
+  // Quilted top: a soft shadow around each button and down the seams between them, piping stitched round the edge.
+  const quilt = once('sillaQuilt', () => canvasTex(256, 256, (c, S) => {
+    c.fillStyle = '#4b9ccc'; c.fillRect(0, 0, S, S);
+    c.strokeStyle = 'rgba(29,40,90,.28)'; c.lineWidth = 6; c.beginPath(); c.moveTo(S / 2, 20); c.lineTo(S / 2, S - 20); c.moveTo(20, S / 2); c.lineTo(S - 20, S / 2); c.stroke();
+    for (const [a, b] of tufts) { const x = (a + .5) * S, y = (b / .95 + .5) * S, r = c.createRadialGradient(x, y, 2, x, y, 34); r.addColorStop(0, 'rgba(29,40,90,.45)'); r.addColorStop(1, 'rgba(29,40,90,0)'); c.fillStyle = r; c.beginPath(); c.arc(x, y, 34, 0, 7); c.fill(); }
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 3; c.setLineDash([9, 7]); c.beginPath(); c.roundRect(16, 16, S - 32, S - 32, 30); c.stroke();
+    c.setLineDash([]); c.strokeStyle = '#2a6f96'; c.lineWidth = 8; c.beginPath(); c.roundRect(3, 3, S - 6, S - 6, 36); c.stroke();
+  }));
+  const cushion = part(cg, M(0xffffff, { map: quilt, surface: 'fabric' }), { w: .01 }); cushion.position.y = .06; seat.add(cushion);
+  for (const [a, b] of tufts) { const bt = part(new THREE.SphereGeometry(.035, 10, 8), M(0x2a6f96, { surface: 'glossy' }), { w: .004 }); bt.scale.y = .6; bt.position.set(a, .27 + .06 * Math.max(0, 1 - (2 * a) ** 2) * Math.max(0, 1 - (2 * b / .95) ** 2) - .03, b); seat.add(bt); }
+  const piping = part(new THREE.TorusGeometry(.5, .022, 6, 4, Math.PI * 2), M(0x2a6f96), { line: false }); piping.rotation.set(Math.PI / 2, 0, Math.PI / 4); piping.scale.set(1.36, 1.3, 1); piping.position.y = .165; seat.add(piping);
   const post = part(roundBox(.12, .05, .4, .02), metal, { w: .006 }); post.position.set(0, .02, -.36); seat.add(post);
   const upright = part(roundBox(.12, .55, .06, .02), metal, { w: .006 }); upright.position.set(0, .05, -.55); seat.add(upright);
   const back = part(roundBox(.92, .6, .15, .07), fabric); back.position.set(0, .45, -.58); back.rotation.x = -.08; seat.add(back);
   footprint(g, 1.35, 1.35, true, .26);
   compact(seat); compact(g, [seat]);
-  const TOP = .64 + .06 + .18;
+  const TOP = .64 + .31;
   const p = { g, h: TOP, hit: { r: .5 }, top: () => TOP, seat, w: 0, aim: true };
   p.tick = dt => {
     if (env.holding(p)) return; // stops dead the moment you press

@@ -86,6 +86,8 @@ export const sfx = {
   ring() { for (let i = 0; i < 14; i++) { tone({ type: 'triangle', f0: 1480, t: .05, gain: .045, at: i * .07 }); tone({ f0: 2210, t: .04, gain: .02, at: i * .07 + .02 }); } },
   hiss(k = 1) { noise({ t: .25 + .2 * k, gain: .05 + .06 * k, f: 4200, f1: 2600, q: .7 }); if (k > 1.5) tone({ f0: 1900, f1: 2300, t: .4, gain: .03, vib: 30, vibF: 9 }); },
   crank() { [0, 2, 4, 7, 4, 2].forEach((n, i) => pluck(1046 * 2 ** (n / 12), i * .2, .04, .25)); },
+  // A plastic bucket dragged a little on the floor: a short low scrape.
+  scrape() { noise({ t: .14, gain: .07, f: 520, f1: 320, q: 3 }); },
   splat() { noise({ t: .12, gain: .12, f: 900, f1: 300, q: 1.5 }); },
   toast() { tone({ type: 'square', f0: 300, f1: 200, t: .05, gain: .03 }); noise({ t: .05, gain: .1, f: 2500, q: 2, at: .02 }); },
 };

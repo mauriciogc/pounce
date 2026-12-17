@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { look, CEL, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
-import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
+import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
@@ -136,7 +136,7 @@ const env = {
   sfx: name => sfx[name]?.(),
 };
 const make = k => {
-  const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; p.mat ??= MAT[k.kind];
+  const p = LIVE[k.kind] ? LIVE[k.kind](env) : PROPS[k.kind](seeded(k.seed)); noTinyShadows(p.g); p.g.position.copy(k.pos); p.soft ??= SOFT[k.kind]; p.kind = k.kind; p.mat ??= MAT[k.kind];
   // Train, yarn ball and hammock move you along a line: lay that line along the way here (the next piece keeps it).
   if (ALIGN[k.kind] && k.dir) {
     const d = k.dir, a = ALIGN[k.kind] === 'x' ? Math.atan2(-d.z, d.x) : Math.atan2(d.x, d.z); p.g.rotation.y = a;
@@ -701,7 +701,7 @@ function toFloor(y = 0) {
 function landPose() { Object.assign(cat.p, { squash: .78, crouch: .55, arch: .3, ext: 0, stretch: 1, gH: 1, arms: -1.2, elbow: .9, pitch: .3 }); }
 function land() {
   const j = jump, pl = j.onCur ? plats[cur] : plats[cur + 1]; landPose(); standY = j.end.y; squish(pl);
-  pl.land?.(); pl._dw = null; sfx.landOn(pl.mat); dust(cat.root.position, 5); buzz(8);
+  pl.land?.(); pl.jolt?.(); pl._dw = null; sfx.landOn(pl.mat); dust(cat.root.position, 5); buzz(8);
   const lj = log.jumps[log.jumps.length - 1];
   if (j.onCur) { if (lj) lj.res = 'misma'; state = 'land'; st = 0; combo = 0; living(pl, j); return; }
   cur++; landed++;
@@ -740,7 +740,7 @@ function liveStep(dt, T) {
   const pace = XP ? XP.pace : 1; // Experto: everything that moves goes 30% faster
   for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt * pace).done) runs.splice(i, 1);
   // The vacuum stops dead while you charge on it (like the chair); the fan lifts only with the cat on it.
-  for (const pl of plats) { if ('hold' in pl) pl.hold = pl === plats[cur] && state === 'charge'; if (pl.lifts) pl.riding = pl === plats[cur] && RIDE.has(state); }
+  for (const pl of plats) { if ('hold' in pl) pl.hold = pl === plats[cur] && state === 'charge'; if (pl.lifts) pl.riding = pl === plats[cur] && RIDE.has(state); if ('ridden' in pl) pl.ridden = pl === plats[cur] && RIDE.has(state); }
   for (const pl of plats) pl.tick?.(dt * pace);
   const pc = plats[cur], P = cat.root.position;
   // Riding a moving deck (train, yarn ball, hammock, vacuum): the cat keeps its place on it and turns with it.
@@ -919,7 +919,7 @@ function step(dt) {
     Object.assign(T, airPose(.85), { gH: 0, arms: -2.4, elbow: .2, splay: .9, earBack: .5, pupil: 1.3 });
     if (cat.root.position.y <= standY) {
       cat.root.position.y = standY; state = 'land'; st = 0;
-      landPose(); cat.p.squash = .7; cat.p.crouch = .6; dust(cat.root.position); sfx.landOn(plats[cur].mat); buzz(10); squish(plats[cur]); plats[cur].land?.(); plats[cur]._dw = null;
+      landPose(); cat.p.squash = .7; cat.p.crouch = .6; dust(cat.root.position); sfx.landOn(plats[cur].mat); buzz(10); squish(plats[cur]); plats[cur].land?.(); plats[cur].jolt?.(); plats[cur]._dw = null;
     }
   }
   liveStep(dt, T);
@@ -1155,7 +1155,7 @@ window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() {
   cover(id) { firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(); enterCover(id); },
   waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses({ all: true }))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
   get glide() { return glide; }, get bounce() { return bounce; }, get slide() { return slide; },
-  mem: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length, quality: qLevel }), get covered() { return covered; }, setMode(m) { store.set(MODE, m); restart(); }, get mode() { return XP ? 'experto' : 'normal'; }, get bestX() { return bestX; }, get state() { return state; }, get seed() { return seed; }, get testing() { return TESTING; }, testProgress(how) { testProgress(how); reread(); }, prog: k => store.get(k, null), setProg(k, v) { store.set(k, v); reread(); }, get log() { return log; }, get kinds() { return kinds; }, playSeed(n) { replay = n >>> 0; restart(); }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
+  mem: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length, quality: qLevel, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), get covered() { return covered; }, setMode(m) { store.set(MODE, m); restart(); }, get mode() { return XP ? 'experto' : 'normal'; }, get bestX() { return bestX; }, get state() { return state; }, get seed() { return seed; }, get testing() { return TESTING; }, testProgress(how) { testProgress(how); reread(); }, prog: k => store.get(k, null), setProg(k, v) { store.set(k, v); reread(); }, get log() { return log; }, get kinds() { return kinds; }, playSeed(n) { replay = n >>> 0; restart(); }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
 
 // Test mode stays on between visits, with the Lab window as it was left.
 devBar();
@@ -1189,7 +1189,7 @@ function warm() {
       const p = make({ kind, seed: 1, pos: new THREE.Vector3(0, -50, 0) }); tmp.add(p.g); scene.add(tmp);
       renderer.compile(tmp, cam, scene);
       p.g.traverse(o => { const m = o.material; if (m?.map) renderer.initTexture(m.map); });
-      scene.remove(tmp); tmp.remove(p.g); p.g.traverse(o => o.geometry?.dispose());
+      scene.remove(tmp); tmp.remove(p.g); free(p.g); // its painted sheet goes too (shared pictures stay)
     } catch {}
     setTimeout(next, 90);
   };

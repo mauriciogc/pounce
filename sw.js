@@ -7,7 +7,7 @@
 const CACHE = 'pounce';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'css/game.css', 'css/lab.css',
   'js/game.js', 'js/cat.js', 'js/props.js', 'js/vivas.js', 'js/look.js', 'js/sound.js', 'js/bot.js', 'js/lab.js',
-  'js/cover.js', 'js/unlock.js', 'js/album.js', 'js/wardrobe.js', 'js/thumbs.js', 'js/nuevas.js', 'vendor/three.module.min.js', 'fonts/baloo2.woff2',
+  'js/skin.js', 'js/cover.js', 'js/unlock.js', 'js/album.js', 'js/wardrobe.js', 'js/thumbs.js', 'js/nuevas.js', 'vendor/three.module.min.js', 'fonts/baloo2.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const PATIENCE = 4000;
 

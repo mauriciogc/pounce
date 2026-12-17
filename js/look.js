@@ -65,7 +65,7 @@ function celMat(color, o, spec) {
 // Only map, transparency and side pass through; everything else is cel.
 export function M(color, o = {}) {
   const { surface = 'soft', ...rest } = o, keep = {};
-  for (const k of ['map', 'transparent', 'opacity', 'side']) if (k in rest) keep[k] = rest[k];
+  for (const k of ['map', 'transparent', 'opacity', 'side', 'alphaTest']) if (k in rest) keep[k] = rest[k];
   return celMat(color, keep, surface === 'glossy' || surface === 'enamel' || surface === 'leather' ? 1 : 0);
 }
 // Flat, unlit (drawn marks: mouth, happy eyes, decals).

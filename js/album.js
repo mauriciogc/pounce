@@ -336,7 +336,7 @@ function pieceScene(kind, locked) {
   let p = build(); inner.add(p.g);
   const box = new THREE.Box3().setFromObject(p.g), size = box.getSize(new THREE.Vector3());
   const top0 = (p.top ? p.top() : box.max.y) - (kind === 'almohada' ? .06 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .8;
-  const topNow = () => (kind === 'globo' ? top0 : p.top ? p.top() - (kind === 'almohada' ? .06 : 0) : top0);
+  const topNow = () => (kind === 'globo' ? top0 : p.top ? p.top(0, 0) - (kind === 'almohada' ? .06 : 0) : top0);
   const cat = dressed(G.coat, G.acc); inner.add(cat.root);
   inner.position.x = -(sx - foot) / 2; // turn around the middle of the piece and the cat
   let [react, soft] = REACT[kind] || [];
@@ -347,7 +347,7 @@ function pieceScene(kind, locked) {
   const fresh = () => { inner.remove(p.g); free(p.g); runs.length = 0; p = build(); inner.add(p.g); };
   const tick = (t, dt) => {
     for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
-    if (!STILL[kind]) p.tick?.(dt);
+    if ('ridden' in p) p.ridden = env.riding(); if (!STILL[kind]) p.tick?.(dt);
     s.u += dt; const u = s.u, top = topNow(); let T = { ...REST, ...idlePose(t, 3) }, lift = 0, sq = 1, z = 0;
     if (react !== 'rise') p.g.position.y = 0;
     if (react === 'sink' || react === 'bounce') p.g.scale.y = 1;
@@ -362,7 +362,7 @@ function pieceScene(kind, locked) {
       s.y = (up ? top * (1 - (1 - k) ** 3) : top * (1 - k ** 3)) + .45 * Math.sin(Math.PI * k);
       cat.root.rotation.y = up ? -Math.PI / 2 : -Math.PI / 2 - Math.PI * smooth(k / .3); // turns away from you
       T = arcPose(k);
-      if (k >= 1) { if (up) { go('land'); if (!locked) p.land?.(); if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind] || p.land) fresh(); } }
+      if (k >= 1) { if (up) { go('land'); if (!locked) { p.land?.(); p.jolt?.(); } if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind] || p.land) fresh(); } }
     } else { // landed: settle, then stand and look around; the piece reacts
       s.x = 0; s.y = top; cat.root.rotation.y = -Math.PI / 2;
       const r = s.ph === 'land' ? u : u + .4;

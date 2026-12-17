@@ -4,7 +4,7 @@
 // whatever state the page reads (fired, ring, lift…). Moving ones expose `deck`, the object the cat rides on.
 import * as THREE from 'three';
 import { M, flat, part, canvasTex } from './look.js';
-import { roundBox, roundCyl, compact } from './props.js';
+import { roundBox, roundCyl, compact, popDoor } from './props.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
@@ -12,7 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const add = (g, m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); return m; };
 const box = (w, h, d, col, o = {}, b = .05) => part(roundBox(w, h, d, b), M(col, o), o.w ? { w: o.w } : {});
 const cyl = (r, h, col, o = {}, b = .04, seg = 40, top = r) => part(roundCyl(r, h, b, seg, top), M(col, o), o.w ? { w: o.w } : {});
-const ball = (r, col, o = {}) => part(new THREE.SphereGeometry(r, 24, 16), M(col, o), { w: o.w || .008 });
+const ball = (r, col, o = {}, ws = 24, hs = 16) => part(new THREE.SphereGeometry(r, ws, hs), M(col, o), { w: o.w || .008 });
 const CONTACT = new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: .34, depthWrite: false }); CONTACT.userData.shared = true; // every piece uses it: never freed
 function contact(g, w, d, round = true) {
   const m = new THREE.Mesh(round ? new THREE.CircleGeometry(.5, 40) : new THREE.PlaneGeometry(1, 1), CONTACT);
@@ -79,6 +79,10 @@ function sillon() {
   add(g, part(roundBox(1.5, .9, .32, .14), cloth), 0, .62, -.6);        // back
   for (const x of [-.66, .66]) add(g, part(roundBox(.26, .5, 1.3, .12), cloth), x, .62, -.04); // arms
   const lace = add(g, box(.7, .02, .3, 0xfffbf0, {}, .01), 0, 1.5, -.58); lace.rotation.x = -.3;
+  // The TV remote, lost between the cushion and the arm, as always.
+  const keys = canvasTex(32, 96, c => { c.fillStyle = '#2f2a30'; c.fillRect(0, 0, 32, 96); c.fillStyle = '#d9483b'; c.beginPath(); c.arc(16, 12, 6, 0, 7); c.fill(); c.fillStyle = '#9aa0a8'; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) c.fillRect(5 + i * 9, 30 + j * 14, 6, 8); });
+  const rem = add(g, part(roundBox(.09, .035, .3, .015), M(0x3a3540, { surface: 'glossy' }), { w: .005 }), .42, .83, .3); rem.rotation.set(-.1, .3, .35);
+  const rk = add(rem, new THREE.Mesh(new THREE.PlaneGeometry(.07, .26), flat(0xffffff, { map: keys })), 0, .037, 0); rk.rotation.x = -Math.PI / 2;
   contact(g, 1.5, 1.35, false); compact(g, [cushion]);
   let t = 9;
   return fixed(g, .82, { box: [.5, .45] }, {
@@ -93,8 +97,18 @@ function buro() {
   const g = new THREE.Group(), W = .95, H = .9, D = .85;
   for (const [x, z] of [[-.38, .33], [.38, .33], [-.38, -.33], [.38, -.33]]) add(g, cyl(.05, .14, 0x6d4122, {}, .02, 10), x, 0, z);
   add(g, box(W, H - .14, D, 0xb07a4a, {}, .06), 0, .14, 0);
+  // The drawer slides out when the cat lands: reading glasses, letters, keys and a pencil inside.
   const drawer = add(g, box(W - .16, .3, .04, 0xc48c58, {}, .02), 0, .5, D / 2);
   add(drawer, ball(.045, 0xe8c66a, { surface: 'glossy' }), 0, .15, .05);
+  const tray = add(drawer, box(W - .24, .2, .5, 0x9a6a3e, {}, .02), 0, .06, -.27);
+  const stuff = canvasTex(192, 128, c => {
+    c.fillStyle = '#7a5030'; c.fillRect(0, 0, 192, 128);
+    c.save(); c.translate(56, 54); c.rotate(-.2); c.fillStyle = '#fffaf0'; c.fillRect(-36, -24, 72, 48); c.strokeStyle = '#c9b89a'; c.lineWidth = 2; c.beginPath(); c.moveTo(-36, -24); c.lineTo(0, 4); c.lineTo(36, -24); c.stroke(); c.fillStyle = '#d9483b'; c.fillRect(22, -20, 10, 12); c.restore();
+    c.strokeStyle = '#2f2a30'; c.lineWidth = 4; c.beginPath(); c.arc(120, 40, 14, 0, 7); c.stroke(); c.beginPath(); c.arc(156, 40, 14, 0, 7); c.stroke(); c.beginPath(); c.moveTo(134, 40); c.lineTo(142, 40); c.stroke();
+    c.fillStyle = '#e8c66a'; c.beginPath(); c.arc(132, 96, 10, 0, 7); c.fill(); c.fillRect(140, 92, 30, 8); c.fillRect(160, 100, 5, 8);
+    c.fillStyle = '#f2c14e'; c.save(); c.translate(60, 104); c.rotate(.1); c.fillRect(-40, -4, 72, 8); c.fillStyle = '#f7b7c8'; c.fillRect(32, -4, 8, 8); c.restore();
+  });
+  const inTop = add(drawer, new THREE.Mesh(new THREE.PlaneGeometry(W - .28, .46), M(0xffffff, { map: stuff })), 0, .161, -.27); inTop.rotation.x = -Math.PI / 2;
   const lamp = new THREE.Group(); add(g, lamp, -.24, H, -.2);
   add(lamp, cyl(.12, .05, 0x3e6e8e, { surface: 'glossy' }, .02, 20));
   const neck = new THREE.Group(); add(lamp, neck, 0, .04, 0);
@@ -102,15 +116,15 @@ function buro() {
   const shadeG = new THREE.Group(); add(neck, shadeG, 0, .26, 0);
   add(shadeG, cyl(.2, .2, 0xfff1c9, {}, .02, 24, .11), 0, .04, 0);
   contact(g, W, D, false); compact(g, [lamp, drawer]);
-  let t = 9;
+  let t = 9; const slide = popDoor(drawer, 'z', .3, .8, 'position');
   return fixed(g, H, { box: [.4, .36] }, {
-    mat: 'madera', land() { t = 0; },
+    mat: 'madera', land() { t = 0; slide.go(); },
     tick(dt) {
       t += dt;
       lamp.rotation.z = shake(t, .09, 3.5, 13); lamp.rotation.x = shake(t - .05, .05, 3.5, 11);   // the base rattles
       neck.rotation.z = shake(t - .04, .1, 3, 10); shadeG.rotation.z = shake(t - .08, .16, 2.6, 9);   // the shade swings after it
       lamp.position.y = H + Math.max(0, shake(t, .03, 6, 26));
-      drawer.position.z = D / 2 + Math.max(0, shake(t, .025, 5, 20));
+      slide.tick(dt);
     },
   });
 }
@@ -121,7 +135,7 @@ function buro() {
 function platos() {
   const g = new THREE.Group(), plates = [], T = .052; let y = 0;
   for (let i = 0; i < 11; i++) {
-    const p = add(g, cyl(.56, .055, i % 2 ? 0xfbfaf4 : 0xeef3fb, { surface: 'enamel' }, .025, 40, .6), Math.sin(i * 1.7) * .025, y, Math.cos(i * 2.3) * .025);
+    const p = add(g, cyl(.56, .055, i % 2 ? 0xfbfaf4 : 0xeef3fb, { surface: 'enamel' }, .025, 32, .6), Math.sin(i * 1.7) * .025, y, Math.cos(i * 2.3) * .025);
     if (i % 2 === 0) { const rim = new THREE.Mesh(new THREE.TorusGeometry(.57, .014, 6, 48), M(0x2f6fb5, { surface: 'enamel' })); rim.rotation.x = Math.PI / 2; rim.position.y = .05; p.add(rim); }
     p.userData.y = y; plates.push(p); y += T;
   }
@@ -131,22 +145,27 @@ function platos() {
     mat: 'loza', top: () => H - drop,
     land() {
       if (out) return;
-      const k = 4 + Math.floor(Math.random() * 3), a = Math.random() * TAU;
-      out = { p: plates[k], v: V(Math.cos(a) * 2.6, 1.4, Math.sin(a) * 2.6), t: 0, floor: false, k };
+      // One plate from the middle is squeezed out sideways: it slides out flat, dips its front edge as it drops,
+      // lands on its rim and wobbles down like a coin, then lies still.
+      const k = 4 + Math.floor(Math.random() * 3), a = Math.random() * TAU, d = V(Math.cos(a), 0, Math.sin(a));
+      out = { p: plates[k], d, ax: V(d.z, 0, -d.x), v: V(d.x * 1.7, .5, d.z * 1.7), t: 0, floor: false, k, tilt: 0 };
       dropT = 0; hear('pop');
     },
     tick(dt) {
       dropT += dt; if (!out) return;
-      const o = out, p = o.p; o.t += dt;
+      const o = out, p = o.p, PR = .6; o.t += dt;
       if (!o.floor) {
-        o.v.y -= 12 * dt; p.position.addScaledVector(o.v, dt); p.rotation.x += o.v.z * dt * 2; p.rotation.z -= o.v.x * dt * 2;
-        if (p.position.y <= 0 && o.v.y < 0) { o.floor = true; o.ft = 0; p.position.y = 0; hear('landOn', 'loza'); }
+        o.v.y -= 12 * dt; p.position.addScaledVector(o.v, dt);
+        // Once it clears the stack the front edge dips a little (no tumbling).
+        const out2 = Math.hypot(p.position.x, p.position.z); o.tilt = Math.min(.35, Math.max(0, out2 - .5) * .8);
+        p.quaternion.setFromAxisAngle(o.ax, o.tilt);
+        if (p.position.y <= PR * Math.sin(o.tilt) && o.v.y < 0) { o.floor = true; o.ft = 0; o.ph = 0; hear('landOn', 'loza'); }
       } else {
-        // Rolling on its rim like a coin: the tilt dies down while it spins faster, then it lies flat.
-        o.ft += dt; const A = .35 * Math.exp(-o.ft * 2.2), w = 6 + o.ft * 10;
-        p.rotation.set(Math.cos(o.ft * w) * A, 0, Math.sin(o.ft * w) * A);
-        o.v.multiplyScalar(Math.exp(-dt * 5)); p.position.x += o.v.x * dt; p.position.z += o.v.z * dt;
-        if (o.ft > .6 && o.ft - dt <= .6) hear('landOn', 'loza');
+        // Euler's disk: the tilt dies down while the wobble speeds up; the low edge stays on the floor.
+        o.ft += dt; const A = Math.max(o.tilt, .2) * Math.exp(-o.ft * 2.4), w = 7 + o.ft * 14; o.ph += w * dt;
+        const ax = V(Math.cos(o.ph), 0, Math.sin(o.ph)); p.quaternion.setFromAxisAngle(ax, A);
+        o.v.multiplyScalar(Math.exp(-dt * 6)); p.position.x += o.v.x * dt; p.position.z += o.v.z * dt; p.position.y = PR * Math.sin(A);
+        if (o.ft > .9 && o.ft - dt <= .9) hear('landOn', 'loza');
       }
       // The plates above sink into the gap with a little settle.
       drop = dropT < .25 ? T * (1 - (1 - dropT / .25) ** 2) : T + Math.sin((dropT - .25) * 20) * .006 * Math.exp(-(dropT - .25) * 6);
@@ -164,13 +183,13 @@ function pastel() {
   let y = 0; const tiers = [];
   for (const [r, h, col] of [[.95, .36, 0xf7b7c8], [.72, .32, 0xfff4e2], [.5, .3, 0xf7b7c8]]) {
     add(wob, cyl(r, h, col, { surface: 'enamel' }, .05, 56), 0, y, 0);
-    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, d = ball(.06, 0xfffdf7, { surface: 'enamel', w: .006 }); d.scale.set(1, 1.6 + (i % 3) * .4, 1); add(wob, d, Math.sin(a) * r, y + h - .05, Math.cos(a) * r); }
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, d = ball(.06, 0xfffdf7, { surface: 'enamel', w: .006 }, 10, 8); d.scale.set(1, 1.6 + (i % 3) * .4, 1); add(wob, d, Math.sin(a) * r, y + h - .05, Math.cos(a) * r); }
     tiers.push([y, r]); y += h;
   }
   const candles = [];
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + .3, c = add(wob, cyl(.03, .2, [0x58b968, 0x3d8fb5, 0xf2a516][i % 3], { w: .005 }, .01, 8), Math.sin(a) * .4, y, Math.cos(a) * .4);
-    const f = ball(.035, 0xffd76a, { w: .004 }); f.scale.y = 1.6; add(c, f, 0, .26, 0); candles.push(c);
+    const f = ball(.035, 0xffd76a, { w: .004 }, 8, 6); f.scale.y = 1.6; add(c, f, 0, .26, 0); candles.push(c);
   }
   contact(g, 2.1, 2.1); compact(wob, candles);
   const H = y, cream = bits(g);
@@ -203,7 +222,7 @@ function papel() {
   const roll = M(0xfdfcf8), core = M(0xc9a27a);
   for (let L = 0; L < 2; L++) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
     const x = (i - 1) * R * 2, z = (j - .5) * R * 2, y = L * H;
-    add(pack, part(roundCyl(R, H, .06, 28), roll, { w: .007 }), x, y, z);
+    add(pack, part(roundCyl(R, H, .06, 20), roll, { w: .007 }), x, y, z);
     if (L === 1) add(pack, new THREE.Mesh(new THREE.CircleGeometry(.07, 16), core), x, y + H + .002, z).rotation.x = -Math.PI / 2;
   }
   const wrap = add(pack, new THREE.Mesh(roundBox(R * 6 + .04, H * 2 + .03, R * 4 + .04, .1), M(0xd9ecff, { transparent: true, opacity: .28, surface: 'glossy' })), 0, -.005, 0);
@@ -223,17 +242,43 @@ function papel() {
 
 // An upturned bucket with its handle (the mop is gone: Mau, it went through the bucket).
 function cubeta() {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), R = .62;
+  // deck slides on the floor; tip leans the bucket on its rim, toward the way it slid (it looks like it will go over).
+  const deck = new THREE.Group(); g.add(deck);
+  const tip = new THREE.Group(); deck.add(tip);
+  const body = new THREE.Group(); tip.add(body);
   const pts = [new THREE.Vector2(0, 0)]; for (let i = 0; i <= 4; i++) pts.push(new THREE.Vector2(.62 - i * .002, i * .03));
   pts.push(new THREE.Vector2(.5, .72), new THREE.Vector2(.47, .76), new THREE.Vector2(0, .76));
-  add(g, part(new THREE.LatheGeometry(pts, 40), M(0xd9483b, { surface: 'glossy' })));
-  for (const y of [.18, .5]) { const r = new THREE.Mesh(new THREE.TorusGeometry(lerp(.6, .5, y / .72) + .01, .018, 6, 40), M(0xb8352b)); r.rotation.x = Math.PI / 2; add(g, r, 0, y, 0); }
+  add(body, part(new THREE.LatheGeometry(pts, 40), M(0xd9483b, { surface: 'glossy' })));
+  for (const y of [.18, .5]) { const r = new THREE.Mesh(new THREE.TorusGeometry(lerp(.6, .5, y / .72) + .01, .018, 6, 40), M(0xb8352b)); r.rotation.x = Math.PI / 2; add(body, r, 0, y, 0); }
   // Upside down, the handle rests on the floor in front, clear of the bucket, its ends in two lugs by the rim.
-  for (const s of [-1, 1]) add(g, box(.08, .12, .1, 0xb8352b, {}, .03), s * .64, .02, 0);
-  const h = add(g, part(new THREE.TorusGeometry(.7, .035, 8, 40, Math.PI), M(0x9aa3ad, { surface: 'glossy' }), { w: .006 }), 0, .1, 0);
+  for (const s of [-1, 1]) add(body, box(.08, .12, .1, 0xb8352b, {}, .03), s * .64, .02, 0);
+  const h = add(body, part(new THREE.TorusGeometry(.7, .035, 8, 40, Math.PI), M(0x9aa3ad, { surface: 'glossy' }), { w: .006 }), 0, .1, 0);
   h.rotation.x = Math.PI / 2 - .12;
-  contact(g, 1.25, 1.25); compact(g);
-  return fixed(g, .76, { r: .42 }, { mat: 'plastico' });
+  contact(deck, 1.25, 1.25); compact(body);
+  // Landing drags it a little in jerks (stick and slip) and tips it up on one rim; it hangs there teetering, then
+  // drops back flat with a thump.
+  const dir = V(), axis = V();
+  let lt = 9, dragged = 0, slip = 0, lean = 0;
+  const p = { g, h: .76, hit: { r: .42 }, deck, move: true, mat: 'plastico', top: () => .76 + R * Math.sin(lean) };
+  p.land = () => {
+    const a = Math.random() * TAU; dir.set(Math.cos(a), 0, Math.sin(a)); axis.set(dir.z, 0, -dir.x);
+    lt = 0; dragged = 0; slip = 0;
+    tip.position.copy(dir).multiplyScalar(R); body.position.copy(dir).multiplyScalar(-R);   // pivot on the rim it leans toward
+  };
+  p.tick = dt => {
+    if (lt > 3) return; lt += dt;
+    // Three jerks of drag in the first .6 s, each one shorter.
+    const jerk = Math.floor(lt / .2);
+    if (jerk < 3 && jerk >= slip) { slip = jerk + 1; hear('scrape'); }
+    const goal = .09 + .06 + .04, step = [.09, .06, .04], done = step.slice(0, Math.min(3, jerk)).reduce((x, y) => x + y, 0), cur = jerk < 3 ? step[jerk] * Math.min(1, (lt % .2) / .07) : 0;
+    const d = Math.min(goal, done + cur), dd = d - dragged; dragged = d; deck.position.addScaledVector(dir, dd);
+    // Lean: rises with the drag, teeters on the rim, then falls back flat with a small bounce.
+    lean = lt < .55 ? .26 * Math.sin(lt / .55 * Math.PI / 2) : lt < 1.5 ? .26 + Math.sin((lt - .55) * 13) * .035 * (1.5 - lt) : lt < 1.75 ? .26 * (1 - ((lt - 1.5) / .25) ** 2) : .05 * Math.exp(-(lt - 1.75) * 7) * Math.abs(Math.sin((lt - 1.75) * 18));
+    if (lt >= 1.75 && lt - dt < 1.75) hear('landOn', 'plastico');
+    tip.quaternion.setFromAxisAngle(axis, -lean);
+  };
+  return p;
 }
 
 // Toy chest: rounded lid, painted stars, a teddy ear and a ball peeking out.
@@ -261,6 +306,10 @@ function galletas() {
   add(lid, part(roundCyl(R + .03, .09, .035, 56), M(0x23427a, { surface: 'glossy' })));
   add(lid, new THREE.Mesh(new THREE.CircleGeometry(R - .02, 56), M(0xffffff, { map: lidTex, surface: 'glossy' })), 0, .092, 0).rotation.x = -Math.PI / 2;
   const band = new THREE.Mesh(new THREE.TorusGeometry(R + .005, .012, 6, 64), M(0xe8c66a, { surface: 'glossy' })); band.rotation.x = Math.PI / 2; add(g, band, 0, .12, 0);
+  // No cookies inside: it's the sewing kit. A measuring tape hangs out from under the lid, a thread end too.
+  const tapeT = canvasTex(16, 256, c => { c.fillStyle = '#f2c14e'; c.fillRect(0, 0, 16, 256); c.fillStyle = '#2f2a30'; for (let y = 0; y < 256; y += 8) c.fillRect(0, y, y % 32 ? 5 : 10, 1.5); });
+  const ta = .9, tp = add(g, part(new THREE.BoxGeometry(.05, .34, .006), M(0xffffff, { map: tapeT }), { w: .004 }), Math.sin(ta) * (R + .012), H - .17, Math.cos(ta) * (R + .012)); tp.rotation.y = ta;
+  const thr = add(g, new THREE.Mesh(new THREE.TorusGeometry(.06, .005, 4, 16, 3.6), M(0xd9483b)), Math.sin(ta + .5) * (R + .006), H - .1, Math.cos(ta + .5) * (R + .006)); thr.rotation.set(0, ta + .5, 1.6);
   contact(g, R * 2, R * 2); compact(g, [lid]);
   let t = 9;
   return fixed(g, H + .07, { r: .56 }, {
@@ -282,9 +331,11 @@ function pecera() {
   const fish = new THREE.Group(); add(bowl, fish, 0, .55, 0);
   const body = add(fish, ball(.1, 0xf28a2e, { surface: 'glossy', w: .005 }), .26, 0, 0); body.scale.set(1.4, 1, .7);
   const tail = add(fish, new THREE.Mesh(new THREE.ConeGeometry(.07, .12, 3), M(0xf28a2e)), .26, 0, -.18); tail.rotation.x = -Math.PI / 2;
+  // A few bubbles rise from the weed and start again at the bottom.
+  const bubM = flat(0xffffff, { transparent: true, opacity: .7 }), bubs = [0, 1, 2].map(i => { const b = add(bowl, new THREE.Mesh(new THREE.SphereGeometry(.022 - i * .005, 8, 6), bubM), -.16 + i * .02, .2, -.08); b.renderOrder = 3; return b; });
   const board = new THREE.Group(); add(bowl, board, 0, TOP, 0);
   add(board, box(1.15, .07, 1.15, 0xc48c58, {}, .03));
-  contact(g, 1.1, 1.1); compact(bowl, [fish, board]);
+  contact(g, 1.1, 1.1); compact(bowl, [fish, board, ...bubs]);
   const drops = bits(g);
   let t = 0, lt = 9, tip = 0, off = null; const dir = V(1, 0, 0);
   const p = fixed(g, TOP + .07, { box: [.48, .48] }, {
@@ -303,6 +354,7 @@ function pecera() {
     },
     tick(dt) {
       t += dt; lt += dt; drops.tick(dt);
+      bubs.forEach((b, i) => { const u = (t * .35 + i / 3) % 1; b.position.set(-.16 + Math.sin(u * 9 + i) * .03, .15 + u * .72, -.08); });
       fish.rotation.y = t * (p.open ? 2.4 : .9); fish.position.y = .55 + Math.sin(t * 1.7) * .05; tail.rotation.y = Math.sin(t * 12) * .4;
       // A small rock on every landing, around the bowl's foot.
       const k = tip > 0 && !off ? Math.min(.14, (tip += dt) * .2) : 0;
@@ -324,7 +376,9 @@ function rascador() {
   const g = new THREE.Group(), TOP = 1.39;
   add(g, box(1.05, .1, 1.05, 0xc9b8e8, {}, .04));
   const tree = new THREE.Group(); g.add(tree);
-  const rope = canvasTex(64, 256, c => { c.fillStyle = '#d8c08e'; c.fillRect(0, 0, 64, 256); c.strokeStyle = '#a88a55'; c.lineWidth = 3; for (let y = 0; y < 256; y += 7) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 3); c.stroke(); } });
+  // The rope, frayed where the cat scratches (a pale patch of loose threads at paw height).
+  const rope = canvasTex(64, 256, c => { c.fillStyle = '#d8c08e'; c.fillRect(0, 0, 64, 256); c.strokeStyle = '#a88a55'; c.lineWidth = 3; for (let y = 0; y < 256; y += 7) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 3); c.stroke(); }
+    c.fillStyle = 'rgba(245,232,200,.7)'; c.fillRect(8, 120, 30, 60); c.strokeStyle = '#f3e6c8'; c.lineWidth = 1.5; for (let i = 0; i < 26; i++) { const x = 6 + (i * 13) % 34, y = 118 + (i * 29) % 64; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 4, y + 6, x + 2, y + 12); c.stroke(); } });
   rope.wrapT = THREE.RepeatWrapping; rope.repeat.set(1, 3);
   add(tree, part(new THREE.CylinderGeometry(.15, .15, 1.15, 20), M(0xffffff, { map: rope })), 0, .67, 0);
   add(tree, cyl(.6, .12, 0xc9b8e8, {}, .05, 40), 0, 1.22, 0);
@@ -456,6 +510,8 @@ function tren() {
 
 // Robot vacuum: stays on its spot and turns on its own axis with you on top; like the office chair, it stops dead
 // when you press and the jump goes where the cat is facing (Mau: «que solo gire en su propio eje… como la silla»).
+let GLOW;
+const glowTex = () => GLOW || (GLOW = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, '#fff'); r.addColorStop(.35, 'rgba(255,255,255,.6)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); }), GLOW.userData.shared = true, GLOW);
 function aspiradora() {
   const g = new THREE.Group();
   const deck = new THREE.Group(); g.add(deck);
@@ -464,13 +520,20 @@ function aspiradora() {
   const led = add(deck, cyl(.09, .04, 0x5fd3a8, { surface: 'glossy' }, .015, 20), 0, .21, .3);
   const bump = new THREE.Mesh(new THREE.TorusGeometry(.62, .035, 8, 40, Math.PI), M(0x9aa3ad)); bump.rotation.x = Math.PI / 2; add(deck, bump, 0, .1, 0);
   const brushes = [-1, 1].map(s => { const b = add(deck, new THREE.Group(), s * .42, .02, .42); for (let i = 0; i < 3; i++) { const k = add(b, box(.03, .01, .22, 0x2a2150, {}, .004)); k.rotation.y = i / 3 * TAU; } return b; });
-  contact(g, 1.24, 1.24); compact(deck, [led, ...brushes]);
-  const p = { g, h: .23, hit: { r: .5 }, deck, top: () => .23, aim: true, hold: false, mat: 'plastico' };
+  // A soft amber glow around the light while the cat rides it (additive, no shadow, drawn after the deck).
+  const glow = add(deck, new THREE.Mesh(new THREE.CircleGeometry(.24, 24), new THREE.MeshBasicMaterial({ color: 0xff9a2a, map: glowTex(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), 0, .255, .3);
+  glow.rotation.x = -Math.PI / 2; glow.renderOrder = 2;
+  contact(g, 1.24, 1.24); compact(deck, [led, glow, ...brushes]);
+  const p = { g, h: .23, hit: { r: .5 }, deck, top: () => .23, aim: true, hold: false, ridden: false, mat: 'plastico' };
   let t = 0, v = .9;
   p.tick = dt => {
     t += dt; v = lerp(v, p.hold ? 0 : 1.5, 1 - Math.exp(-dt * (p.hold ? 30 : 2)));
     deck.rotation.y += v * dt; brushes.forEach((b, i) => { b.rotation.y += dt * 20 * (i ? 1 : -1) * (v / 1.5); });
-    led.material.color.setHex(p.hold ? 0xf2a516 : 0x5fd3a8);
+    // Green while it cleans alone; with the cat on top it blinks amber (a busy robot), solid amber while you aim.
+    const blink = p.ridden && !p.hold ? (Math.sin(t * 11) > -.2 ? 1 : 0) : 1, amber = p.hold || p.ridden;
+    led.material.color.setHex(!amber ? 0x5fd3a8 : blink ? 0xff9418 : 0x7a4a10);
+    glow.material.opacity = lerp(glow.material.opacity, amber ? .8 * blink : 0, 1 - Math.exp(-dt * 25));
+    glow.visible = glow.material.opacity > .01;
   };
   return p;
 }
@@ -479,48 +542,68 @@ function aspiradora() {
 // swinging, the fringe trails behind the swing and the posts give a little. The jump leaves from wherever the swing
 // is: it brings you closer or takes you away (Mau, 16 dic 2026: «pule bien… como la hamaca»).
 function hamaca() {
-  const g = new THREE.Group(), L = 2.4, Y = 1.3, SAG = .62, W = .8, N = 24;
-  const posts = [-L / 2, L / 2].map(x => { const p = add(g, new THREE.Group(), x, 0, 0); add(p, cyl(.07, Y + .15, 0x8a5a33, {}, .03, 12)); add(p, ball(.09, 0x8a5a33), 0, Y + .16, 0); return p; });
+  const g = new THREE.Group(), L = 2.4, Y = 1.3, SAG = .52, E = .1, W = .8, Lc = 1.76, N = 24;
+  const posts = [-L / 2, L / 2].map(x => { const p = add(g, new THREE.Group(), x, 0, 0); add(p, cyl(.07, Y + .15, 0x8a5a33, {}, .03, 12)); add(p, ball(.09, 0x8a5a33), 0, Y + .16, 0); add(p, part(new THREE.TorusGeometry(.085, .022, 6, 16), M(0xf3efe5)), 0, Y, 0).rotation.x = Math.PI / 2; return p; });
   for (const x of [-L / 2, L / 2]) add(g, box(.5, .06, .3, 0x8a5a33, {}, .02), x, 0, 0);
   const swing = new THREE.Group(); add(g, swing, 0, Y, 0);
-  const stripes = canvasTex(256, 64, c => { ['#e8457a', '#ffd76a', '#3d8fb5', '#58b968', '#f2a516', '#8a4fb0'].forEach((s, i) => { c.fillStyle = s; c.fillRect(i * 43, 0, 43, 64); }); });
-  const geo = new THREE.PlaneGeometry(L - .2, W, N, 4), ps = geo.attributes.position, flat0 = Float32Array.from(ps.array);
-  const cloth = add(swing, part(geo, M(0xffffff, { map: stripes, side: THREE.DoubleSide }), { line: false }));
-  // The cloth's shape: a parabola along its length, deeper in the middle when the cat is in it, and the long edges
-  // pulled in a little (a real hammock wraps you).
-  const shape = depth => {
-    for (let i = 0; i < ps.count; i++) {
-      const x = flat0[i * 3], z = flat0[i * 3 + 1], u = x / ((L - .2) / 2), bow = 1 - u * u, w = z / (W / 2);
-      ps.setXYZ(i, x, -bow * depth + Math.abs(w) * bow * .06 * (depth / SAG), z * (1 - bow * .12 * (depth / SAG - 1)));
-    }
-    ps.needsUpdate = true; geo.computeVertexNormals();
-  };
-  shape(SAG);
-  const ropes = [-1, 1].map(s => { const r = add(swing, cyl(.012, .5, 0xf3efe5, { w: .003 }, .004, 4), s * (L / 2 - .15), -.05, 0); r.rotation.z = s * 1.2; return r; });
-  // Fringe along both long edges, on its own pivot so it can trail the swing.
-  const fringe = [-1, 1].map(sz => {
-    const f = add(swing, new THREE.Group(), 0, 0, sz * W / 2);
-    for (let i = 0; i < 9; i++) { const x = (i / 8 - .5) * (L - .7), u = x / ((L - .2) / 2); const t = add(f, cyl(.018, .16, [0xe8457a, 0xffd76a, 0x3d8fb5][i % 3], { w: .003 }, .008, 5), x, -(1 - u * u) * SAG - .16, 0); t.userData.x = x; }
-    return f;
+  // Woven cloth: wide bands with a thin white pinstripe between them, a fine weave and a darker hem on every edge,
+  // so the cloth reads as cloth with its own outline instead of a cut sheet of paper.
+  const stripes = canvasTex(512, 128, (c, w, h) => {
+    const cols = ['#e8457a', '#ffd76a', '#3d8fb5', '#58b968', '#f2a516', '#8a4fb0'], bw = w / cols.length;
+    cols.forEach((s, i) => { c.fillStyle = s; c.fillRect(i * bw, 0, bw + 1, h); });
+    c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 1; i < cols.length; i++) c.fillRect(i * bw - 2, 0, 4, h);
+    c.fillStyle = 'rgba(42,33,80,.10)'; for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1.5);
+    c.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 0; x < w; x += 6) c.fillRect(x, 0, 2, h);
+    c.fillStyle = 'rgba(42,33,80,.55)'; c.fillRect(0, 0, w, 7); c.fillRect(0, h - 7, w, 7); c.fillRect(0, 0, 8, h); c.fillRect(w - 8, 0, 8, h);
   });
-  const deck = new THREE.Group(); add(swing, deck, 0, -SAG, 0);
-  contact(g, L, .9, false);
-  const p = { g, h: Y - SAG, hit: { box: [.5, .3] }, deck, top: () => Y - SAG - sag, move: true, swing, mat: 'suave' };
-  let t = 0, amp = .06, sag = 0, lt = 9, lag = 0;
-  p.land = () => { lt = 0; amp = .34; };
+  // Where a point of the cloth is: u along it (-1..1), v across (-1..1). A parabola that sinks deeper with the cat,
+  // the ends gathered narrow toward the strings and the long edges lifted a little (it wraps you).
+  const at = (u, v, depth) => { const bow = 1 - u * u, k = depth / SAG; return [u * Lc / 2, -E - bow * depth + Math.abs(v) * bow * .07 * k, v * W / 2 * (.45 + .55 * Math.sqrt(bow)) * (1 - bow * .1 * (k - 1))]; };
+  const geo = new THREE.PlaneGeometry(1, 1, N, 4), ps = geo.attributes.position, uv0 = Float32Array.from(geo.attributes.uv.array);
+  const cloth = add(swing, part(geo, M(0xffffff, { map: stripes, side: THREE.DoubleSide }), { line: false }));
+  // Fringe: a strip that hangs from each long edge, strands painted on a cut-out texture, so it always hangs from the hem.
+  const ftex = canvasTex(256, 32, (c, w, h) => {
+    const cols = ['#e8457a', '#ffd76a', '#3d8fb5'];
+    for (let i = 0; i < 24; i++) { c.fillStyle = cols[i % 3]; const x = i * w / 24 + 3; c.fillRect(x, 4, 4, h - 8); c.beginPath(); c.arc(x + 2, h - 5, 3.2, 0, TAU); c.fill(); }
+    c.fillStyle = '#f3efe5'; c.fillRect(0, 0, w, 5);
+  });
+  ftex.wrapS = THREE.RepeatWrapping; ftex.repeat.x = 3;
+  const fringe = [-1, 1].map(sz => { const fg = new THREE.PlaneGeometry(1, 1, N, 1); return { sz, fg, m: add(swing, part(fg, M(0xffffff, { map: ftex, side: THREE.DoubleSide, alphaTest: .5 }), { line: false })) }; });
+  const shape = (depth, trail) => {
+    for (let i = 0; i < ps.count; i++) { const [x, y, z] = at(uv0[i * 2] * 2 - 1, uv0[i * 2 + 1] * 2 - 1, depth); ps.setXYZ(i, x, y, z); }
+    ps.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+    for (const { sz, fg } of fringe) {
+      const fp = fg.attributes.position, fu = fg.attributes.uv.array;
+      for (let i = 0; i < fp.count; i++) {
+        const u = (fu[i * 2] * 2 - 1) * .86, top = fu[i * 2 + 1] > .5, [x, y, z] = at(u, sz, depth);
+        fp.setXYZ(i, x, top ? y + .01 : y - .15, top ? z : z + sz * .015 + trail * .15);
+      }
+      fp.needsUpdate = true; fg.computeBoundingSphere();
+    }
+  };
+  shape(SAG, 0);
+  // Strings: a fan from each ring on the post to the gathered end of the cloth (they do not move with the sag).
+  const up = V(0, 1, 0);
+  for (const s of [-1, 1]) for (let j = 0; j < 5; j++) {
+    const a = V(s * (L / 2 - .1), 0, 0), [x, y, z] = at(s, j / 2 - 1, SAG), b = V(x, y, z), d = b.clone().sub(a), len = d.length();
+    const r = add(swing, cyl(.009, len, 0xf3efe5, {}, .004, 5)); r.position.copy(a); r.quaternion.setFromUnitVectors(up, d.normalize());
+  }
+  for (const s of [-1, 1]) add(swing, ball(.035, 0xf3efe5, {}, 10, 8), s * (L / 2 - .1), 0, 0);
+  const deck = new THREE.Group(); add(swing, deck, 0, -E - SAG, 0);
+  contact(g, L, .9, false); compact(swing, [cloth, deck, ...fringe.map(f => f.m)]);
+  const p = { g, h: Y - E - SAG, hit: { box: [.5, .3] }, deck, top: () => Y - E - SAG - sag, move: true, swing, mat: 'suave', ridden: false };
+  let t = 0, amp = .06, sag = 0, sv = 0, lt = 9, lag = 0;
+  // The cat's weight: the landing drops the cloth deep and it bounces; while the cat stays, the hammock stays down.
+  p.land = () => { lt = 0; amp = .34; sv += 2.6; };
   p.start = () => {};
   p.tick = dt => {
     t += dt; lt += dt;
     amp = lerp(amp, .06, 1 - Math.exp(-dt * .35));
-    // Sinks .2 fast and comes back with one slow, soft wave (cloth, not a spring).
-    sag = lt > 3 ? 0 : lt < .14 ? .2 * Math.sin(lt / .14 * Math.PI / 2) : .2 * (.55 + .45 * Math.exp(-(lt - .14) * 2.6) * Math.cos((lt - .14) * 6));
-    if (lt > 2.5) sag *= Math.max(0, 1 - (lt - 2.5) * 2);
-    shape(SAG + sag); deck.position.y = -SAG - sag;
+    const k = Math.min(dt, .05), goal = p.ridden ? .24 : 0; sv += ((goal - sag) * 70 - sv * 5) * k; sag = Math.max(-.05, sag + sv * k);
     const a = Math.sin(t * 2.1) * amp; swing.rotation.x = a;
     lag += (a - lag) * (1 - Math.exp(-dt * 5));                        // the fringe follows a beat late
-    fringe.forEach(f => { f.rotation.x = (lag - a) * 1.6 + Math.sin(t * 7) * .04; f.children.forEach(c => { if (c.userData.x !== undefined) { const u = c.userData.x / ((L - .2) / 2); c.position.y = -(1 - u * u) * (SAG + sag) - .16; } }); });
-    ropes.forEach(r => { r.scale.y = 1 + sag * .4; });
-    posts.forEach((q, i) => { q.rotation.x = a * .05; q.rotation.z = shake(lt, .025, 4, 11) * (i ? -1 : 1); });
+    shape(SAG + sag, (lag - a) * 1.6 + Math.sin(t * 7) * .04); deck.position.y = -E - SAG - sag;
+    posts.forEach((q, i) => { q.rotation.x = a * .05; q.rotation.z = shake(lt, .025, 4, 11) * (i ? -1 : 1) + sag * .12 * (i ? 1 : -1); }); // the weight pulls the posts in
   };
   return p;
 }
@@ -587,33 +670,51 @@ function ventilador() {
 // (Mau: «pulir la caída y le falta vapor a los lados para que se entienda que se está calentando»).
 function olla() {
   const g = new THREE.Group(), R = .62, H = .62;
-  add(g, cyl(R, H, 0xc9d1da, { surface: 'glossy' }, .06, 48));
-  add(g, cyl(R + .04, .1, 0x9aa3ad, { surface: 'glossy' }, .04, 48, R - .05), 0, H - .02, 0);
-  for (const s of [-1, 1]) add(g, box(.42, .08, .14, 0x2a2533, {}, .03), s * (R + .2), H - .02, 0);
-  const valve = add(g, cyl(.07, .12, 0x2a2533, { surface: 'glossy' }, .02, 12), .32, H + .07, .1);
-  contact(g, R * 2, R * 2); compact(g, [valve]);
+  // b holds the pot so it can squash and stretch with each puff; the contact shadow stays on the floor.
+  const b = new THREE.Group(); g.add(b);
+  add(b, cyl(R, H, 0xc9d1da, { surface: 'glossy' }, .06, 48));
+  const lid = add(b, new THREE.Group(), 0, H - .02, 0);
+  add(lid, cyl(R + .04, .1, 0x9aa3ad, { surface: 'glossy' }, .04, 48, R - .05));
+  const handles = [-1, 1].map(s => add(b, box(.42, .08, .14, 0x2a2533, {}, .03), s * (R + .2), H - .02, 0));
+  // Weighted valve that rocks and spins, and a red pressure pin that rises as it heats up.
+  const valve = add(lid, new THREE.Group(), .32, .09, .1);
+  add(valve, cyl(.07, .12, 0x2a2533, { surface: 'glossy' }, .02, 12));
+  add(valve, ball(.035, 0x2a2533, { surface: 'glossy' }, 10, 8), 0, .14, 0);
+  const pin = add(lid, cyl(.035, .1, 0xd9483b, { surface: 'glossy' }, .012, 12), -.28, .02, -.12);
+  const label = add(b, cyl(R + .004, .12, 0xf2c14e, {}, .01, 48), 0, .2, 0);
+  contact(g, R * 2, R * 2); compact(b, [lid, valve, pin, ...handles]); compact(lid, [valve, pin]);
   const steam = bits(g);
-  let hop = 9, hopH = .3, leak = 0;
-  const p = { g, h: H + .08, hit: { r: .48 }, top: () => H + .08 + (hop < .45 ? Math.sin(hop / .45 * Math.PI) * hopH : 0), puff: 0, blow: false, on: false, side: -1, mat: 'metal' };
-  let t = 0, next = 1.1;
+  let hop = 9, hopH = .3, leak = 0, sq = 9, heat = 0;
+  const p = { g, h: H + .08, hit: { r: .48 }, top: () => (H + .08) * b.scale.y + (hop < .45 ? Math.sin(hop / .45 * Math.PI) * hopH : 0), puff: 0, blow: false, on: false, side: -1, mat: 'metal' };
+  let t = 0, next = 1.1, spin = 0;
   p.start = () => { p.on = true; t = 0; next = 1.1; p.puff = 0; };
   p.tick = dt => {
-    hop += dt; steam.tick(dt); valve.rotation.y += dt * (p.on ? 10 + p.puff * 8 : 1);
+    hop += dt; sq += dt; steam.tick(dt);
+    heat = p.on ? Math.min(1, t / 3.3) : Math.max(0, heat - dt * .6);
+    // The valve spins faster with heat and rocks on its seat; the pin rises; the lid and handles rattle.
+    spin += dt * (2 + heat * 26 + (p.puff ? 6 : 0)); valve.rotation.set(Math.sin(t * 37) * .12 * heat, spin, Math.cos(t * 41) * .12 * heat);
+    pin.position.y = .02 + heat * .08;
+    lid.position.y = H - .02 + Math.max(0, Math.sin(t * 46)) * .012 * heat;
+    handles.forEach((hd, i) => { hd.rotation.x = Math.sin(t * 53 + i * 2) * .05 * heat; });
+    // Squash and stretch on each puff: up tall, then a squat, then settles.
+    const k = sq < 1 ? Math.exp(-sq * 5) * Math.cos(sq * 16) : 0; b.scale.set(1 - k * .05, 1 + k * .09, 1 - k * .05);
+    b.position.y = Math.max(0, Math.sin(t * 30)) * .01 * (1 + heat * 2);
     p.blow = false; if (!p.on) return; t += dt;
     // Heat: a thin wisp from the rim at first, more and thicker as the puffs come.
-    const heat = Math.min(1, t / 3.3); leak += dt * (3 + heat * 14);
+    leak += dt * (3 + heat * 14);
     while (leak > 1) {
       leak--; const a = Math.random() * TAU;
       steam.add(V(Math.sin(a) * (R + .05), H + .02, Math.cos(a) * (R + .05)), V(Math.sin(a) * .5, .6 + Math.random() * .4, Math.cos(a) * .5), 0xffffff, .07 + heat * .07, { steam: true, life: .9 + heat * .5, opacity: .55 + heat * .3 });
     }
+    // Just before a puff the pot shudders harder.
+    if (next - t < .25) b.rotation.z = Math.sin(t * 70) * .02 * (1 + p.puff); else b.rotation.z *= .8;
     if (t > next) {
-      p.puff++; p.blow = true; hop = 0; hear('hiss', p.puff); hopH = p.puff >= 3 ? .9 : .3; next += 1.1;
+      p.puff++; p.blow = true; hop = 0; sq = 0; hear('hiss', p.puff); hopH = p.puff >= 3 ? .9 : .3; next += 1.1;
       // A jet from the valve: small puffs on the first two, a big cloud on the third.
       const big = p.puff >= 3;
       for (let i = 0; i < (big ? 16 : 7); i++) steam.add(V(.32, H + .16, .1), V((Math.random() - .5) * (big ? 1.6 : .6), 2.6 + Math.random() * (big ? 2 : 1), (Math.random() - .5) * (big ? 1.6 : .6)), 0xffffff, big ? .2 : .11, { steam: true, life: big ? 1.3 : .9, opacity: .9 });
       if (big) p.on = false;
     }
-    g.position.y = Math.max(0, Math.sin(t * 30)) * .01 * (1 + heat * 2);
   };
   return p;
 }
@@ -623,10 +724,31 @@ function estambre() {
   const g = new THREE.Group(), R = .62;
   const deck = new THREE.Group(); add(g, deck, 0, 0, 0);
   const roll = new THREE.Group(); add(deck, roll, 0, R, 0);
-  add(roll, ball(R, 0xe8457a, { w: .012 }));
-  for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(R + .005, .018, 6, 48), M(0xc9305e)); t.rotation.set(i * .7, i * 1.3, i * .4); roll.add(t); }
+  // Variegated yarn: wound strands in three tones with a light ply line, so it reads as yarn and not as a pink ball.
+  const PAL = [['#e8457a', '#f2a516', '#ffd76a'], ['#3d8fb5', '#58b968', '#a6e3d8'], ['#8a4fb0', '#e8457a', '#f7b7c8']][Math.floor(Math.random() * 3)];
+  const tex = canvasTex(512, 256, (c, W, H) => {
+    c.fillStyle = PAL[0]; c.fillRect(0, 0, W, H); c.lineCap = 'round';
+    for (let i = 0; i < 140; i++) {
+      const y0 = Math.random() * H, a = (Math.random() - .5) * 1.6, col = PAL[i % 3], len = 60 + Math.random() * 160, x0 = Math.random() * W;
+      c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + len / 2, y0 + Math.sin(a) * 40, x0 + len, y0 + Math.sin(a) * len * .4); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+      c.strokeStyle = 'rgba(42,33,80,.18)'; c.lineWidth = 1; c.setLineDash([3, 4]); c.stroke(); c.setLineDash([]);
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  add(roll, ball(R, 0xffffff, { w: .012, map: tex }, 32, 20));
+  // Raised strands wound over it in the three tones.
+  const cols = PAL.map(h => new THREE.Color(h).getHex());
+  for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(R + .004, .015, 6, 56), M(cols[i % 3])); t.rotation.set(i * .61, i * 1.37, i * .29); roll.add(t); }
+  // Two knitting needles stuck through it, with round knobs.
+  for (const [rx, ry] of [[.35, .5], [-.3, -.4]]) {
+    const n = add(roll, new THREE.Group()); n.rotation.set(Math.PI / 2 + rx * .5, 0, ry * .6); // along the roll axis: they turn in place, never under the cat
+    add(n, cyl(.022, 1.9, 0xd9b98c, { surface: 'glossy' }, .01, 8), 0, -.95, 0);
+    add(n, ball(.06, cols[1], { surface: 'glossy' }, 12, 8), 0, -.95, 0);
+  }
   compact(roll);
-  const tail = add(g, part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, .02, 0), V(-.5, .02, .3), V(-.9, .02, -.1), V(-1.3, .02, .2)]), 30, .02, 6), M(0xe8457a), { w: .004 }), -.4, 0, 0);
+  // The loose end trailing on the floor, in the first tone.
+  const tail = add(g, part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, .02, 0), V(-.5, .02, .3), V(-.9, .02, -.1), V(-1.3, .02, .2)]), 30, .022, 6), M(cols[0]), { w: .004 }), -.4, 0, 0);
   const p = { g, h: R * 2, hit: { r: .34 }, deck, top: () => R * 2, move: true, riding: false, mat: 'suave' };
   let t = 0, x = 0;
   p.start = () => { p.riding = true; t = 0; };
