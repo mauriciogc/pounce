@@ -12,7 +12,7 @@
 // The 3D uses an orthographic camera like the game: the cel rim light floods whole faces with a perspective one
 // (that was the salmon box).
 import * as THREE from 'three';
-import { look, calmBrush } from './look.js';
+import { look, calmBrush, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE, LIVE_NAMES } from './vivas.js';
@@ -288,7 +288,7 @@ function pick(kind, id) {
 /* ---------- Scenes for the viewer ---------- */
 const stubEnv = new Proxy({}, { get: () => () => {} });
 function dressed(coat, acc) { const was = look.fur; look.fur = coat; const c = new Cat(); look.fur = was; wear(c, acc); return c; }
-const silM = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 });
+const silM = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 }); silM.userData.shared = true;
 const smooth = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 // The jump, as in the game (AIR_STAND in js/game.js), a little shorter.
 const AIR = [
@@ -329,7 +329,7 @@ function pieceScene(kind, locked) {
   const runs = [];
   let s; // the cat's state, read by the host's riding()
   const env = new Proxy({
-    run: gen => { gen.next(); runs.push(gen); }, add: m => inner.add(m), remove: m => inner.remove(m),
+    run: gen => { gen.next(); runs.push(gen); }, add: m => inner.add(m), remove: m => { inner.remove(m); free(m); },
     riding: () => s && (s.ph === 'land' || s.ph === 'idle'), holding: () => false,
   }, { get: (o, k) => k in o ? o[k] : () => {} });
   const build = () => { const p = LIVE[kind] ? LIVE[kind](env) : PROPS[kind](seeded(7)); p.tick?.(0); if (locked) p.g.traverse(m => { if (m.isMesh) m.material = silM; }); return p; };
@@ -344,7 +344,7 @@ function pieceScene(kind, locked) {
   const landZ = kind === 'charola' ? .35 : 0;
   s = { ph: calm() ? 'idle' : 'wait', u: calm() ? 1 : 0, x: calm() ? 0 : sx, y: 0, turn: 0 };
   const go = ph => { s.ph = ph; s.u = 0; };
-  const fresh = () => { inner.remove(p.g); runs.length = 0; p = build(); inner.add(p.g); };
+  const fresh = () => { inner.remove(p.g); free(p.g); runs.length = 0; p = build(); inner.add(p.g); };
   const tick = (t, dt) => {
     for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
     if (!STILL[kind]) p.tick?.(dt);
@@ -473,16 +473,19 @@ function makeViewer() {
     scene.overrideMaterial = o.locked ? silAll : null;
     calmBrush(() => r.render(scene, cam)); o.raf = requestAnimationFrame(loop);
   }
+  // The scene on show is built for it (its own cat, its own piece): when it goes, it goes from the GPU too.
+  // Without this, leafing through the album kept every piece and cat it had shown (16 pieces: 900 to 7,000 buffers).
+  const drop = () => { if (!o.cur) return; pivot.remove(o.cur.obj); free(o.cur.obj); o.cur = null; };
   return {
     mount(box) { o.box = box; box.prepend(cv); },
     show(sc, locked) {
-      if (o.cur) pivot.remove(o.cur.obj);
+      drop();
       o.cur = sc; o.locked = locked; pivot.add(sc.obj);
       o.yaw = sc.sway; o.vel = 0; o.idle = 9; o.t = 0;
       floor.scale.setScalar(sc.env.r * .88);
       cancelAnimationFrame(o.raf); last = 0; o.raf = requestAnimationFrame(loop);
     },
     hop(k = 1) { o.hopT = 0; o.hopK = k; },
-    stop() { cancelAnimationFrame(o.raf); },
+    stop() { cancelAnimationFrame(o.raf); drop(); },
   };
 }

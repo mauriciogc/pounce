@@ -4,7 +4,7 @@
 // drawing of their own edges (outline plus the folds between faces, so a box reads as a box); a locked accessory
 // is drawn as a shadow on the cat in full colour, so you can see what you'd earn.
 import * as THREE from 'three';
-import { look, calmBrush } from './look.js';
+import { look, calmBrush, free } from './look.js';
 import { Cat, REST } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE } from './vivas.js';
@@ -16,6 +16,7 @@ let R = null, scene, cam, sun, c2 = null;
 const cache = new Map(), queue = [];
 let busy = false;
 const shadowM = new THREE.MeshBasicMaterial({ color: 0xb9b3d6 }), normalM = new THREE.MeshNormalMaterial();
+shadowM.userData.shared = true;
 const stubEnv = new Proxy({}, { get: () => () => {} }); // living pieces only use it once they move
 
 function setup() {
@@ -43,7 +44,9 @@ function shoot(obj, opts, ink) {
   scene.overrideMaterial = ink ? normalM : null;
   calmBrush(() => R.render(scene, cam));
   scene.overrideMaterial = null; scene.remove(obj);
-  return ink ? edges() : R.domElement.toDataURL('image/png');
+  const url = ink ? edges() : R.domElement.toDataURL('image/png');
+  free(obj); // the picture is kept, the model it was taken from goes (each one stayed on the GPU before)
+  return url;
 }
 // The ink drawing: where the shape ends, or where the surface turns (normals jump), draw a line.
 function edges() {

@@ -83,7 +83,7 @@ function weave() {
     const over = (i + j) % 2; x.fillStyle = over ? '#e2ae4a' : '#f6d27a';
     x.fillRect(i * 8 + (over ? 0 : 1), j * 8 + (over ? 1 : 0), over ? 8 : 6, over ? 6 : 8);
   }
-  weaveTex = new THREE.CanvasTexture(c); weaveTex.wrapS = weaveTex.wrapT = THREE.RepeatWrapping; weaveTex.colorSpace = THREE.SRGBColorSpace;
+  weaveTex = new THREE.CanvasTexture(c); weaveTex.wrapS = weaveTex.wrapT = THREE.RepeatWrapping; weaveTex.colorSpace = THREE.SRGBColorSpace; weaveTex.userData.shared = true; // every straw hat uses it
   return weaveTex;
 }
 function strawHat() {

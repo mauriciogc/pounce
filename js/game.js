@@ -1,7 +1,7 @@
 // The game: hold to charge, release to jump onto the next piece. Same rules and feel as dev/gato.html
 // (the lab), full screen, with sound, effects and the best score. Only Casa pieces for now.
 import * as THREE from 'three';
-import { look, CEL } from './look.js';
+import { look, CEL, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
 import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
@@ -267,11 +267,8 @@ function addKind(first) {
   }
   kinds.push(k); return k;
 }
-// A piece that has left the way: its meshes and canvas textures go (they were never freed, memory kept growing).
-// Materials are per piece; the shader programs stay cached by the warm-up below, so nothing compiles again.
-function free(g) {
-  g.traverse(o => { o.geometry?.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { if (m.userData.shared) continue; if (!m.map?.userData.shared) m.map?.dispose(); m.dispose(); } });
-}
+// A piece that has left the way: its meshes and canvas textures go (free() in look.js; they were never freed,
+// memory kept growing). Materials are per piece; the shader programs stay cached by the warm-up below.
 function pushPlat(grow = true) {
   const k = addKind(!kinds.length), p = k.p || make(k); k.p = p; p.g.position.copy(k.pos);
   if (grow) { p.g.scale.setScalar(.01); p.grow = 0; }
@@ -329,7 +326,7 @@ let cat = dressed(); world.add(cat.root);
 function redress() {
   const old = cat; cat = dressed();
   cat.root.position.copy(old.root.position); cat.root.rotation.copy(old.root.rotation); cat.root.scale.copy(old.root.scale); cat.rig.rotation.copy(old.rig.rotation);
-  world.remove(old.root); world.add(cat.root);
+  world.remove(old.root); free(old.root); world.add(cat.root); // the old cat's fur pictures go too
   if (coverCtx) coverCtx.cat = cat; if (waitCtx) waitCtx.cat = cat;
 }
 let yaw = 0, yawGoal = 0, standY = 0;
@@ -538,7 +535,7 @@ function drawPeek(rec) { // rec: happy (a record, a tie, a first game or a prize
   }
   // Dressed like the cat in play (rebuilt when the album changed it).
   const key = coatNow() + accNow();
-  if (peekCat?.key !== key) { if (peekCat) peekScene.remove(peekCat.root); peekCat = dressed(); peekCat.key = key; peekScene.add(peekCat.root); }
+  if (peekCat?.key !== key) { if (peekCat) { peekScene.remove(peekCat.root); free(peekCat.root); } peekCat = dressed(); peekCat.key = key; peekScene.add(peekCat.root); }
   const T = rec ? { ...REST, arms: -2.75, elbow: .2, splay: .45, headPitch: -.15, earBack: 0, tailA: .8 }
     : { ...REST, arms: .15, elbow: .3, headTilt: .28, headYaw: .1, earBack: .7, crouch: .1 };
   peekCat.setMood(rec ? 'happy' : 'dizzy', 99);
@@ -1066,10 +1063,11 @@ drawTags();
 function openSheet(mode, from) {
   if (state !== 'cover') return;
   coverEl.classList.add('browsing');
+  setTimeout(() => { if (coverEl.classList.contains('browsing')) covered = true; }, 240); // once the screen has slid in over it
   import('./album.js').then(({ openAlbum }) => openAlbum({
     best: uBest(), centres: uCentres(), centresShown: totalCentres(), P: prog(), intro: INTRO, nameOf, won: allWon() ? new Set(INTRO) : wonPieces, seen: allWon() ? new Set(INTRO) : new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(), viewed: allWon() ? { has: () => true } : viewed, markViewed,
     setCoat: id => { store.set(COAT, id); redress(); }, setAcc: o => { store.set(ACC, o); redress(); },
-    onClose: () => { drawTags(); coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
+    onClose: () => { covered = false; drawTags(); coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
   }, mode));
 }
 for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
@@ -1106,10 +1104,27 @@ placeCat(plats[0].g.position.clone());
 resize(); camAt.copy(camGoal);
 if (coverId) enterCover(coverId);
 else { cat.root.position.y = standY + 5; setTimeout(() => sfx.drop(), 0); }
-const _at = new THREE.Vector3(), _off = new THREE.Vector3();
+const _at = new THREE.Vector3(), _off = new THREE.Vector3(), SUN_OFF = new THREE.Vector3(3, 10, 5);
+// The album and «Tu gato» cover the whole game: while one is open the game keeps its state but stops drawing
+// (it drew ~130 calls a frame underneath, on top of the album's own viewer).
+let covered = false;
+// Quality that steps down only on a phone that can't keep up (never on one that can): measured over two seconds of
+// play, below ~45 fps the sun's shadow map halves (2048 to 1024), and if that is still not enough the canvas
+// drops from 2x to 1.5x. Once per visit, never back up; the lab's fast bot and hidden tabs don't count.
+let qLevel = 0, qN = 0, qSum = 0, qWait = 4;
+function quality(gap) {
+  if (qLevel >= 2 || speed > 1 || covered || document.hidden || gap > 250) { qN = qSum = 0; return; }
+  if ((qWait -= gap / 1000) > 0) return; // the first seconds compile and load; give them room
+  qN++; qSum += gap; if (qN < 120) return;
+  const slow = qSum / qN > 22; qN = qSum = 0;
+  if (!slow) return;
+  qLevel++; qWait = 3;
+  if (qLevel === 1) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  else { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); resize(); }
+}
 let last = performance.now(), speed = 1, frames = 0; // speed: the lab's bot runs several fixed steps per drawn frame
 function loop(now) {
-  const dt = Math.max(0, Math.min((now - last) / 1000, .05)); last = now; // the first frame can come stamped before `last`
+  const gap = now - last, dt = Math.max(0, Math.min(gap / 1000, .05)); last = now; // the first frame can come stamped before `last`
   if (speed > 1) for (let i = 0; i < speed; i++) { step(1 / 60); window.__game.onStep?.(1 / 60); }
   else { step(dt); window.__game.onStep?.(dt); }
   if (kick > 0) kick = Math.max(0, kick - dt * 3.2);
@@ -1118,9 +1133,10 @@ function loop(now) {
   // The cover: a close, low three-quarter view on the cat that opens out to the game's (coverK 1 to 0).
   _at.copy(camAt).lerp(coverAt, coverK); _off.copy(camOff).lerp(coverOff, coverK).setLength(camOff.length());
   cam.position.copy(_at).add(_off); cam.lookAt(_at);
-  sun.position.copy(_at).add(new THREE.Vector3(3, 10, 5)); sun.target.position.copy(_at);
+  sun.position.copy(_at).add(SUN_OFF); sun.target.position.copy(_at);
   zzStep(dt);
-  if (speed === 1 || (frames = (frames + 1) % 4) === 0) renderer.render(scene, cam); // the bot draws one frame in four
+  quality(gap);
+  if (!covered && (speed === 1 || (frames = (frames + 1) % 4) === 0)) renderer.render(scene, cam); // the bot draws one frame in four
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -1139,7 +1155,7 @@ window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() {
   cover(id) { firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(); enterCover(id); },
   waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses({ all: true }))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
   get glide() { return glide; }, get bounce() { return bounce; }, get slide() { return slide; },
-  mem: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length }), setMode(m) { store.set(MODE, m); restart(); }, get mode() { return XP ? 'experto' : 'normal'; }, get bestX() { return bestX; }, get state() { return state; }, get seed() { return seed; }, get testing() { return TESTING; }, testProgress(how) { testProgress(how); reread(); }, prog: k => store.get(k, null), setProg(k, v) { store.set(k, v); reread(); }, get log() { return log; }, get kinds() { return kinds; }, playSeed(n) { replay = n >>> 0; restart(); }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
+  mem: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length, quality: qLevel }), get covered() { return covered; }, setMode(m) { store.set(MODE, m); restart(); }, get mode() { return XP ? 'experto' : 'normal'; }, get bestX() { return bestX; }, get state() { return state; }, get seed() { return seed; }, get testing() { return TESTING; }, testProgress(how) { testProgress(how); reread(); }, prog: k => store.get(k, null), setProg(k, v) { store.set(k, v); reread(); }, get log() { return log; }, get kinds() { return kinds; }, playSeed(n) { replay = n >>> 0; restart(); }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
 
 // Test mode stays on between visits, with the Lab window as it was left.
 devBar();

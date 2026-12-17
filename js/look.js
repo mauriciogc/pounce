@@ -89,6 +89,15 @@ export function part(geo, mat, { line = true, cast = true, w } = {}) {
   }
   return m;
 }
+// Let a tree go from the GPU: its meshes, its materials and their pictures. What many trees use says so with
+// userData.shared (the contact shadow, the textures cached once, the silhouette materials) and stays.
+export function free(g) {
+  g.traverse(o => {
+    o.geometry?.dispose();
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of ms) { if (m.userData.shared) continue; if (m.map && !m.map.userData.shared) m.map.dispose(); m.dispose(); }
+  });
+}
 export function setGeo(m, geo) { m.geometry.dispose(); m.geometry = geo; if (m.userData.ink) m.userData.ink.geometry = geo; }
 
 export function canvasTex(w, h, draw) {
