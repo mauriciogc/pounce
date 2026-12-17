@@ -13,7 +13,7 @@ const add = (g, m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); 
 const box = (w, h, d, col, o = {}, b = .05) => part(roundBox(w, h, d, b), M(col, o), o.w ? { w: o.w } : {});
 const cyl = (r, h, col, o = {}, b = .04, seg = 40, top = r) => part(roundCyl(r, h, b, seg, top), M(col, o), o.w ? { w: o.w } : {});
 const ball = (r, col, o = {}) => part(new THREE.SphereGeometry(r, 24, 16), M(col, o), { w: o.w || .008 });
-const CONTACT = new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: .34, depthWrite: false });
+const CONTACT = new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: .34, depthWrite: false }); CONTACT.userData.shared = true; // every piece uses it: never freed
 function contact(g, w, d, round = true) {
   const m = new THREE.Mesh(round ? new THREE.CircleGeometry(.5, 40) : new THREE.PlaneGeometry(1, 1), CONTACT);
   m.scale.set(w * 1.08, d * 1.08, 1); m.rotation.x = -Math.PI / 2; m.position.y = .004; m.renderOrder = -1; g.add(m); return m;

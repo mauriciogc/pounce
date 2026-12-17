@@ -34,8 +34,9 @@ export function mount(G) {
       const starts = [[0, 'Desde el inicio'], ...G.intro.map((k, i) => [Math.max(0, i * G.INTRO_EVERY - 2), k]).filter(([, k]) => LIVE_NAMES[k]).map(([n, k]) => [n, `Antes de ${LIVE_NAMES[k].toLowerCase()} (pieza ${n + 2})`])];
       const startName = n => (starts.find(([k]) => +k === +n) || [0, `Pieza ${n}`])[1];
       body.innerHTML = `
-        ${kv('Esta partida', [['Semilla', G.seed], ['Pieza con vida', now.piece ? LIVE_NAMES[now.piece] : 'Normal'], ['Empieza', startName(now.from || 0)], ['Saltos', G.log?.jumps.length || 0], ['Puntos', G.score.toLocaleString('es-MX')]])}
+        ${kv('Esta partida', [['Semilla', G.seed], ['Modo', G.mode === 'experto' ? 'Experto' : 'Normal'], ['Pieza con vida', now.piece ? LIVE_NAMES[now.piece] : 'Normal'], ['Empieza', startName(now.from || 0)], ['Saltos', G.log?.jumps.length || 0], ['Puntos', G.score.toLocaleString('es-MX')]])}
         <section><h4>Probar</h4>
+          <label class="lab-field">Modo${sel('mode', [['normal', 'Normal'], ['experto', 'Experto']], G.mode)}</label>
           <label class="lab-field">Pieza con vida${sel('piece', [['', 'Normal (como el juego)'], ...live], set.piece ?? '')}</label>
           <label class="lab-field">Empezar${sel('from', starts, set.from ?? 0)}</label>
           <button type="button" class="go wide" data-act="start">Empezar ya</button>
@@ -71,7 +72,7 @@ export function mount(G) {
             <label>Piezas${sel('ppie', [['', '—'], [0, '0'], [5, '5'], [10, '10'], [G.intro.length, 'Todas']], '')}</label>
           </div>
           <div class="lab-two"><button type="button" data-act="zero">Desde 0</button><button type="button" data-act="copyreal">Copiar el real</button></div>
-          <p class="lab-info">Es una copia solo para pruebas: aquí ganas y reinicias sin tocar tu avance de verdad. Al cambiar algo se recarga.</p></section>
+          <p class="lab-info">Es una copia solo para pruebas: aquí ganas y reinicias sin tocar tu avance de verdad. Al cambiar algo empieza otra partida.</p></section>
         <section><h4>Poses</h4>
           <label class="lab-field">Pose${sel('pose', list.map(([k, p]) => [k, `${p.name} · ${p.by.best === 0 ? 'de inicio' : p.by.best ? `récord ${p.by.best.toLocaleString('es-MX')}` : p.by.centres ? `${p.by.centres} centros` : `pieza: ${G.nameOf ? G.nameOf(p.by.piece) : p.by.piece}`}`]), pick)}</label>
           <div class="lab-two"><button type="button" data-act="cover">Ver en la portada</button><button type="button" data-act="wait">Hacerla ya</button></div>
@@ -101,13 +102,14 @@ export function mount(G) {
   el.addEventListener('change', e => {
     const s = e.target.dataset.set; if (!s) return;
     const v = e.target.value;
+    if (s === 'mode') { G.setMode(v); draw(); return; }
     if (s === 'piece') { G.labSet = { ...G.labSet, piece: v || null }; return; }
     if (s === 'from') { G.labSet = { ...G.labSet, from: +v }; return; }
     if (s === 'pose') { put('jump-lab-pose', v); return; }
     if (/^p(best|cen|pie)$/.test(s) && v === '') return;
-    if (s === 'pbest') { G.setProg('jump-best', +v); return; }
-    if (s === 'pcen') { G.setProg('jump-centres', +v); return; }
-    if (s === 'ppie') { const k = G.intro.slice(0, +v); put('jump-test:seen', [...new Set([...(G.prog('jump-seen') || []), ...k])]); G.setProg('jump-pieces', k); return; }
+    if (s === 'pbest') { G.setProg('jump-best', +v); draw(); return; }
+    if (s === 'pcen') { G.setProg('jump-centres', +v); draw(); return; }
+    if (s === 'ppie') { const k = G.intro.slice(0, +v); put('jump-test:seen', [...new Set([...(G.prog('jump-seen') || []), ...k])]); G.setProg('jump-pieces', k); draw(); return; }
     const o = get(BOT + '-set', { skill: 'normal', total: 100, speed: 40 }); o[s] = s === 'skill' ? e.target.value : +e.target.value; put(BOT + '-set', o);
     if (s === 'speed' && run) G.speed = o.speed;
   });
@@ -125,8 +127,8 @@ export function mount(G) {
     if (d.copylog !== undefined) { const g = get('jump-log', [])[+d.copylog]; navigator.clipboard?.writeText(logText(g, G.nameOf)).then(() => { b.textContent = 'Copiado'; }, () => { b.textContent = 'No se pudo copiar'; }); return; }
     if (d.act === 'cover') { G.cover(get('jump-lab-pose', Object.keys(POSES)[0])); return; }
     if (d.act === 'wait') { G.waitNow(get('jump-lab-pose', Object.keys(POSES)[0])); return; }
-    if (d.act === 'zero') { G.testProgress('zero'); return; }
-    if (d.act === 'copyreal') { G.testProgress('copy'); return; }
+    if (d.act === 'zero') { G.testProgress('zero'); draw(); return; }
+    if (d.act === 'copyreal') { G.testProgress('copy'); draw(); return; }
     if (d.act === 'fresh') { G.restart(); draw(); return; }
     if (d.act === 'start') { G.lab = { ...G.labSet }; G.restart(); draw(); return; }
     if (d.act === 'off') { G.off(); return; }

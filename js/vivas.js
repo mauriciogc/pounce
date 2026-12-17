@@ -19,7 +19,7 @@ const easeIn = u => clamp01(u) ** 3;
 // A damped spring from 0 to 1 (overshoots a little).
 const spring = (t, k = 6, w = 10) => t <= 0 ? 0 : 1 - Math.exp(-k * t) * (Math.cos(w * t) + k / w * Math.sin(w * t));
 // Drawn textures are made once and shared by every copy of a piece.
-const cache = {}, once = (k, f) => cache[k] ??= f();
+const cache = {}, once = (k, f) => cache[k] ??= (t => (t.userData.shared = true, t))(f()); // shared: the game never frees them
 /* ---------- Shared drawing helpers ---------- */
 function decal(tex, w, h, p, rotY = 0) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(0xffffff, { map: tex, transparent: true })); m.position.copy(p); m.rotation.y = rotY; return m; }
 const footprint = (g, w, d, round = false, o = .34) => { const m = new THREE.Mesh(round ? new THREE.CircleGeometry(.5, 48).scale(w, d, 1) : new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: o, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .004; g.add(m); return m; };

@@ -23,6 +23,7 @@
   <header class="hud" id="hud">
     <b id="score">0</b>
     <small id="best"></small>
+    <span id="xpTag" class="xptag">Experto</span>
     <span id="combo" class="tag" aria-hidden="true"><i class="l"></i><span class="t">Centro</span><em></em><i class="r"></i></span>
     <span class="nuevo" id="nuevo" aria-hidden="true"><span class="nt">Nuevo</span><span class="nn"></span></span>
   </header>
@@ -38,6 +39,7 @@
         <span id="overBest" class="best">Mejor 0</span>
         <p id="overStat" class="stat"></p>
         <div id="overWon" class="won" hidden><small>Ganaste</small><div class="wl"></div></div>
+        <div id="xpOpen" class="xpopen" hidden><span class="xpnew">Experto abierto</span><button id="tryXp" class="tryxp" type="button">Probar Experto</button></div>
         <div class="btns">
         <button id="home" class="home" type="button">Inicio</button>
         <button id="again" class="again" type="button">
@@ -51,9 +53,17 @@
   <div class="cover" id="cover" hidden>
     <h1 class="logo">Pounce!<small>salta de mueble en mueble</small></h1>
     <span class="cbest" id="coverBest"></span>
+    <div class="mode" id="modeSel" role="radiogroup" aria-label="Modo de juego" hidden><button type="button" role="radio" data-mode="normal">Normal</button><button type="button" role="radio" data-mode="experto">Experto</button></div>
     <button class="play" id="play" type="button">Jugar</button>
     <div class="cbtns"><button class="albumBtn" id="albumBtn" type="button">Álbum</button><button class="albumBtn" id="catBtn" type="button">Tu gato</button></div>
   </div>
+  <!-- Experto, the first time you choose it: what changes, in three lines (Mau, 16 dic 2026). -->
+  <div class="xpsheet" id="xpSheet" hidden role="dialog" aria-modal="true" aria-labelledby="xpT"><div class="xpcard">
+    <h2 id="xpT">Experto</h2>
+    <ul><li>Piezas más chicas y más lejos</li><li>Más piezas con vida, y más rápidas</li><li>El centro es más chico y vale el doble</li></ul>
+    <p>Tu récord de Experto va aparte. Lo que ya ganaste no cambia.</p>
+    <button id="xpOk" type="button">Va</button>
+  </div></div>
   <div class="zz" id="zz" aria-hidden="true">z</div>
   <div id="say" class="sr" aria-live="polite"></div>
   <div class="hint" id="hint">Mantén presionado y suelta</div>

@@ -2,7 +2,7 @@
 // so the same seed always builds the same piece. Returns { g, h, hit } with g's origin on the floor.
 // hit: { box: [halfX, halfZ] } or { r }.
 import * as THREE from 'three';
-import { M, flat, part, canvasTex } from './look.js';
+import { look, M, flat, part, canvasTex } from './look.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -15,6 +15,7 @@ export function seeded(seed) {
 
 // Box with rounded edges: an extruded rounded rectangle, standing up.
 export function roundBox(w, h, d, b = .07) {
+  if (look.style === 'toy' && look.round) b = Math.min(b * look.round, w * .45, h * .45, d * .45);
   const s = new THREE.Shape(), x = w / 2 - b, z = d / 2 - b, r = Math.min(b * .6, x, z);
   s.moveTo(-x + r, -z); s.lineTo(x - r, -z); s.quadraticCurveTo(x, -z, x, -z + r); s.lineTo(x, z - r); s.quadraticCurveTo(x, z, x - r, z);
   s.lineTo(-x + r, z); s.quadraticCurveTo(-x, z, -x, z - r); s.lineTo(-x, -z + r); s.quadraticCurveTo(-x, -z, -x + r, -z);
@@ -44,7 +45,7 @@ const arrows = col => canvasTex(128, 128, (c) => {
 });
 // Contact shadow: a crisp dark footprint under a piece so it sits on the floor (no blur:
 // Mau, 15 dic 2026, the soft patch made pieces look pasted on). Same ink as the cast shadows.
-const CONTACT = new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: .34, depthWrite: false });
+const CONTACT = new THREE.MeshBasicMaterial({ color: 0x2a2160, transparent: true, opacity: .34, depthWrite: false }); CONTACT.userData.shared = true; // every piece uses it: never freed
 function footShape(w, d, round) {
   if (round) return new THREE.CircleGeometry(.5, 48).scale(w, d, 1);
   const s = new THREE.Shape(), x = w / 2, z = d / 2, q = Math.min(w, d) * .14;
