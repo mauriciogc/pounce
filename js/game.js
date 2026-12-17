@@ -2,7 +2,7 @@
 // (the lab), full screen, with sound, effects and the best score. Only Casa pieces for now.
 import * as THREE from 'three';
 import { look, CEL } from './look.js';
-import { Cat, REST } from './cat.js';
+import { Cat, REST, idlePose, settlePose } from './cat.js';
 import { PROPS, HOME_TIERS, NAMES, seeded, reach } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
@@ -10,9 +10,24 @@ import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound
 import { POSES, wonPoses, waitPoses } from './cover.js';
 import { COLORS, ACCS, wear, outfit, accById } from './wardrobe.js';
 import { thumb } from './thumbs.js';
+import { got, along, cardLine } from './unlock.js';
 
 const FLOOR = 0x9fd6d6;
-const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+// Test mode keeps its own progress, like pipo's test career (Mau, 16 dic 2026: «si se reinicia todo o cualquier cosa
+// NO tendría que afectar a su partida original»): in tests every progress key reads and writes a jump-test: copy,
+// which starts as a copy of the real one. Turning tests on or off reloads, so everything is read from the right side.
+const PROGRESS = ['jump-best', 'jump-centres', 'jump-pieces', 'jump-seen', 'jump-coat', 'jump-acc', 'jump-viewed', 'jump-played'];
+const TESTING = (() => { try { return !!JSON.parse(localStorage.getItem('jump-dev')); } catch { return false; } })();
+const keyOf = k => TESTING && PROGRESS.includes(k) ? 'jump-test:' + k.slice(5) : k;
+const store = { get: (k, d) => { try { const v = localStorage.getItem(keyOf(k)); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(keyOf(k), JSON.stringify(v)); } catch {} } };
+// The test progress: a copy of the real one (the first time, or «Copiar mi avance real»), or empty («Desde 0»).
+function testProgress(how) {
+  try {
+    for (const k of PROGRESS) { const t = 'jump-test:' + k.slice(5), v = localStorage.getItem(k); localStorage.removeItem(t); if (how === 'copy' && v !== null) localStorage.setItem(t, v); }
+    localStorage.setItem('jump-test:ready', '1');
+  } catch {}
+}
+if (TESTING && !localStorage.getItem('jump-test:ready')) testProgress('copy');
 
 /* ---------- page ---------- */
 const stage = document.getElementById('game');
@@ -26,7 +41,7 @@ let lab = null;
 // The cover (Mau, 15 dic 2026): the game opens on the first piece, close, with the cat in a pose won with the record
 // (js/cover.js), at random. Not in test mode (the Lab shows any of them). Its first piece and the way to the next are set.
 let coverId = null;
-if (!store.get('jump-dev', 0)) { const won = wonPoses(best); coverId = won[Math.floor(Math.random() * won.length)]; }
+if (!store.get('jump-dev', 0)) { const won = wonPoses({ best, centres: store.get('jump-centres', 0), pieces: new Set(store.get('jump-pieces', [])) }); coverId = won[Math.floor(Math.random() * won.length)]; }
 let firstKind = coverId ? POSES[coverId].piece : null, firstDir = coverId ? new THREE.Vector3(-1, 0, 0) : null;
 // Points read the Mexican way: 12,345.
 const fmt = n => n.toLocaleString('es-MX');
@@ -132,7 +147,18 @@ const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
 let pieceN = 0; // pieces made this game (the Lab can start further on)
 // One living piece every 3 or 4 plain ones, from those already in (was 7 or 8; Mau, 16 dic 2026: the frágil and the
 // libro came out once a game at most, «debería de salir más seguido cuando se descubren»).
-const gapAfter = () => 3 + (Math.random() < .5 ? 1 : 0);
+// A seed per game (phase 0 of dev/ideas-pounce.md): every random choice of the course (which piece, which way,
+// how far, its size) comes from it, so the same seed with the same progress lays out the same course. The Lab can
+// play one again (`replay`). Effects (dust, steam, crumbs) stay truly random: they don't change the course.
+const newSeed = () => (Math.random() * 4294967296) >>> 0;
+let seed = newSeed(), rnd = seeded(seed), replay = null;
+// The log of the game: every jump (from, to, hold, where it landed, points, combo) and how it ended. The last 20
+// games stay in jump-log for the Lab (Registro), test-mode ones marked.
+const LOG = 'jump-log', LOG_KEEP = 20;
+let log = null;
+const newLog = () => ({ seed, at: Date.now(), test: !!lab, piece: lab?.piece || null, from: lab?.from || 0, jumps: [], end: null });
+const r2 = x => Math.round(x * 100) / 100;
+const gapAfter = () => 3 + (rnd() < .5 ? 1 : 0);
 let sinceLive = 0, liveGap = 3, lastLive = null, nextLive = null;
 const squish = p => { if (p.soft) p.sq = 0; };
 // Next piece: never the same kind twice in a row; the gap depends on both sizes and grows a little with the score.
@@ -186,25 +212,25 @@ function addKind(first) {
   // The living piece you discovered last counts three times, so a fresh find comes back soon.
   if (!nextLive && live.length) {
     const o = live.filter(k => live.length === 1 || k !== lastLive), order = [...seenBefore].filter(k => LIVE[k]), newest = order[order.length - 1];
-    const bag = o.flatMap(k => k === newest ? [k, k, k] : [k]); nextLive = bag[Math.floor(Math.random() * bag.length)];
+    const bag = o.flatMap(k => k === newest ? [k, k, k] : [k]); nextLive = bag[Math.floor(rnd() * bag.length)];
   }
   const need = lab?.piece ? 1 : liveGap;
   if (prev && nextLive && sinceLive >= need) {
     kind = nextLive; nextLive = null;
     lastLive = kind; sinceLive = 0; liveGap = gapAfter();
   } else {
-    do kind = pool[Math.floor(Math.random() * pool.length)]; while (prev && kind === prev.kind && pool.length > 1);
+    do kind = pool[Math.floor(rnd() * pool.length)]; while (prev && kind === prev.kind && pool.length > 1);
     sinceLive++;
   }
   }
-  const k = { kind, isNew, cover: isCover, seed: (Math.random() * 1e9) | 0, pos: new THREE.Vector3() };
+  const k = { kind, isNew, cover: isCover, seed: (rnd() * 1e9) | 0, pos: new THREE.Vector3() };
   if (!isCover) seenNow.add(kind);
   if (!first) {
     // After a piece that moves you along a line, the way goes on straight.
-    const dir = firstDir || (ALIGN[prev.kind] && prev.dir ? prev.dir.clone() : Math.random() < .5 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1)); firstDir = null;
+    const dir = firstDir || (ALIGN[prev.kind] && prev.dir ? prev.dir.clone() : rnd() < .5 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1)); firstDir = null;
     k.dir = dir;
     const a = make(prev), b = make(k), more = Math.min(landed / 50, 1) * .6;
-    k.pos = prev.pos.clone().addScaledVector(dir, reach(a, dir) + reach(b, dir) + .55 + Math.random() * (1.2 + more));
+    k.pos = prev.pos.clone().addScaledVector(dir, reach(a, dir) + reach(b, dir) + .55 + rnd() * (1.2 + more));
   }
   kinds.push(k); return k;
 }
@@ -212,10 +238,11 @@ function pushPlat(grow = true) {
   const k = addKind(!kinds.length), p = make(k);
   if (grow) { p.g.scale.setScalar(.01); p.grow = 0; }
   if (k.isNew && (lab || !seenBefore.has(k.kind))) note(nameOf(k.kind));
-  if (!lab && !k.cover && !seenBefore.has(k.kind)) store.set(SEEN, [...new Set([...store.get(SEEN, ['caja']), k.kind])]);
+  if (!k.cover && !seenBefore.has(k.kind)) store.set(SEEN, [...new Set([...store.get(SEEN, ['caja']), k.kind])]);
   world.add(p.g); plats.push(p);
   if (plats.length > 6) { world.remove(plats.shift().g); kinds.shift(); cur--; }
 }
+log = newLog();
 for (let i = 0; i < 3; i++) pushPlat(false);
 
 const dirTo = () => plats[cur + 1].g.position.clone().sub(plats[cur].g.position).setY(0).normalize();
@@ -251,9 +278,12 @@ const totalCentres = () => store.get(CENTRES, 0);
 // and comes back when you leave tests (Mau: «al final si se quita se reinicia y se limpia»).
 const allWon = () => !!lab?.all;
 const uBest = () => allWon() ? 1e9 : best, uCentres = () => allWon() ? 1e9 : totalCentres();
-const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && uBest() >= c.need ? c.id : 'lila'; };
+let wonPieces = new Set(store.get(PIECES, [])), gotNow = [];
+// Everything a prize can ask for (js/unlock.js); `all` is the Lab's «Todo ganado».
+const prog = () => ({ best: uBest(), centres: uCentres(), shownCentres: totalCentres(), pieces: wonPieces, all: allWon() });
+const coatNow = () => { const c = COLORS.find(x => x.id === store.get(COAT, 'lila')); return c && got('coat:' + c.id, c.by, prog()) ? c.id : 'lila'; };
 // What it wears, one per place ({ slot: id }, Mau 16 dic 2026); only what is already won counts.
-const accNow = () => { const o = outfit(store.get(ACC, null)); for (const k in o) if (uCentres() < accById(o[k]).need) delete o[k]; return o; };
+const accNow = () => { const o = outfit(store.get(ACC, null)); for (const k in o) if (!got('acc:' + o[k], accById(o[k]).by, prog())) delete o[k]; return o; };
 function dressed() { look.fur = coatNow(); const c = new Cat(); wear(c, accNow()); return c; }
 let cat = dressed(); world.add(cat.root);
 // A new coat or accessory from the album: build the cat again where it stands.
@@ -263,7 +293,6 @@ function redress() {
   world.remove(old.root); world.add(cat.root);
   if (coverCtx) coverCtx.cat = cat; if (waitCtx) waitCtx.cat = cat;
 }
-let wonPieces = new Set(store.get(PIECES, [])), gotNow = [];
 let yaw = 0, yawGoal = 0, standY = 0;
 const BODY = .13;
 const _hp = new THREE.Vector3();
@@ -328,7 +357,6 @@ const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
 function setScore(v, gold) {
   score = v; scoreEl.textContent = fmt(score); fitHud();
   scoreEl.classList.remove('bump', 'gold'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); if (gold) scoreEl.classList.add('gold');
-  if (lab) return;
   if (score > best) { best = score; store.set('jump-best', best); }
   // Beating the record kept from earlier games turns the "Mejor" line into "Nuevo récord".
   if (startBest > 0 && score > startBest) { if (!bestEl.classList.contains('rec')) say('Nuevo récord'); bestEl.textContent = 'Nuevo récord'; bestEl.classList.add('rec'); } else showBest();
@@ -381,15 +409,16 @@ const OVER_READY = .45; // seconds before a tap can start again, so the tap that
 // Card in, then the points count up, then the best chip, then the button (when a tap starts the next game).
 function showOver() {
   const scoreOut = document.getElementById('overScore'), ob = document.getElementById('overBest'), card = overEl.querySelector('.card');
+  saveLog();
   // The chip only says what this game changed (the HUD showed «Mejor» all game; game-over review, 15 dic 2026):
   // first game «Tu primer récord», beat it «Nuevo récord · antes N», tie «¡Empataste tu récord!», otherwise nothing.
-  const first = !lab && !startBest && score > 0, rec = !lab && startBest > 0 && score > startBest, tie = !lab && startBest > 0 && score === startBest;
-  ob.innerHTML = lab ? 'Prueba' : first ? 'Tu primer récord' : rec ? `Nuevo récord <small>antes ${fmt(startBest)}</small>` : tie ? '¡Empataste tu récord!' : '';
+  const first = !startBest && score > 0, rec = startBest > 0 && score > startBest, tie = startBest > 0 && score === startBest;
+  ob.innerHTML = first ? 'Tu primer récord' : rec ? `Nuevo récord <small>antes ${fmt(startBest)}</small>` : tie ? '¡Empataste tu récord!' : '';
   ob.classList.toggle('rec', rec); ob.classList.toggle('soft', first || tie); card.classList.toggle('rec', rec);
   // One fact about this run, never a reproach.
   const stat = document.getElementById('overStat');
   stat.innerHTML = maxCombo > 1 ? `<span class="stk combo">Combo <strong>x${maxCombo}</strong></span>` : centres ? `<span class="stk"><strong>${centres}</strong> ${centres === 1 ? 'centro' : 'centros'} en esta partida</span>` : '';
-  if (!lab && !store.get(PLAYED, 0)) store.set(PLAYED, 1);
+  if (!store.get(PLAYED, 0)) store.set(PLAYED, 1);
   const { chips: won, next } = wonThisGame(), wonEl = document.getElementById('overWon'), wl = wonEl.querySelector('.wl');
   wonEl.hidden = !won.length && !next; wonEl.classList.toggle('next', !won.length);
   wonEl.querySelector('small').textContent = won.length ? 'Ganaste' : '';
@@ -397,7 +426,7 @@ function showOver() {
   const tile = (w, i) => `<span class="wt ${w.c}"><img id="wt${i}" alt=""><b>${w.t}</b><i>${w.k}</i></span>`;
   if (won.length) wl.innerHTML = won.slice(0, 3).map(tile).join('') + (won.length > 3 ? `<span class="wmore">+${won.length - 3} más en el álbum y en Tu gato</span>` : '');
   // Nothing won: the closest prize, with its picture and how far you are.
-  else if (next) wl.innerHTML = `<span class="prog"><img id="wt0" alt=""><span><b>${next.t}</b><span class="pbar"><i style="width:${Math.min(100, next.have / next.need * 100)}%"></i></span><em>${next.line}</em></span></span>`;
+  else if (next) wl.innerHTML = `<span class="prog"><img id="wt0" alt=""><span><b>${next.t}</b>${next.piece ? '' : `<span class="pbar"><i style="width:${Math.min(100, next.have / next.need * 100)}%"></i></span>`}<em>${next.line}</em></span></span>`;
   for (const [i, w] of (won.length ? won.slice(0, 3) : next ? [next] : []).entries()) thumb(w.pic, false, url => { const img = document.getElementById('wt' + i); if (img) img.src = url; });
   drawPeek(rec || tie || first || won.length > 0);
   overEl.hidden = false; stage.classList.add('ended'); document.getElementById('hud').setAttribute('aria-hidden', 'true');
@@ -429,26 +458,37 @@ function showOver() {
 // game's record, accessories won with the centres gathered. Nothing won: the closest next prize (by how far along
 // you are), with a bar. Nothing in tests.
 function wonThisGame() {
-  if (lab) return { chips: [], next: null };
   const before = totalCentres(), total = before + centres; store.set(CENTRES, total);
   const coat = coatNow(), acc = accNow();
+  // Prizes are won by record, centres or a piece in the album (js/unlock.js): won now = got after, not before.
+  const was = { best: startBest, centres: before, pieces: new Set([...wonPieces].filter(k => !gotNow.includes(k))) };
+  const now = { best, centres: total, pieces: wonPieces };
+  const fresh = prizes().filter(z => got(z.key, z.by, now) && !got(z.key, z.by, was));
   const chips = [
     ...gotNow.map(k => ({ t: nameOf(k), k: 'al álbum', c: 'piece', pic: { type: 'piece', kind: k } })),
-    ...Object.entries(POSES).filter(([, p]) => p.unlock > startBest && p.unlock <= best).map(([id, p]) => ({ t: p.name, k: 'pose', c: 'pose', pic: { type: 'pose', id, coat, acc } })),
-    ...COLORS.filter(c => c.need > startBest && c.need <= best).map(c => ({ t: c.name, k: 'pelaje', c: 'color', pic: { type: 'head', coat: c.id, acc: null } })),
-    ...ACCS.filter(a => a.need > before && a.need <= total).map(a => ({ t: a.name, k: 'para tu gato', c: 'acc', pic: { type: 'head', coat, acc: a.id } })),
+    ...fresh.map(z => ({ t: z.name, k: z.what, c: z.c, pic: z.pic(coat, acc) })),
   ];
   let next = null;
   if (!chips.length) {
-    const cands = [];
-    const a = ACCS.find(x => x.need > total), c = COLORS.find(x => x.need > best), p = Object.entries(POSES).find(([, x]) => x.unlock > best);
-    if (a) cands.push({ t: `${a.the} para tu gato`, have: total, need: a.need, line: `${fmt(total)} de ${fmt(a.need)} centros`, pic: { type: 'head', coat, acc: a.id, lockAcc: true } });
-    if (c) cands.push({ t: `Pelaje ${c.name.toLowerCase()}`, have: best, need: c.need, line: `Récord ${fmt(best)} de ${fmt(c.need)}`, pic: { type: 'head', coat: c.id, acc: null } });
-    if (p) cands.push({ t: `La pose ${p[1].name}`, have: best, need: p[1].unlock, line: `Récord ${fmt(best)} de ${fmt(p[1].unlock)}`, pic: { type: 'pose', id: p[0], coat, acc } });
-    next = cands.sort((x, y) => y.have / y.need - x.have / x.need)[0] || null;
+    // The closest prize of each kind (pose, colour, accessory), by how far along you are. A piece prize counts as
+    // halfway once you've met its piece in a game, and has no bar: just which piece to land on.
+    const seen = new Set(store.get(SEEN, ['caja'])), cands = [];
+    for (const c of ['pose', 'color', 'acc']) {
+      const best1 = prizes().filter(z => z.c === c && !got(z.key, z.by, now) && (z.by.piece === undefined || seen.has(z.by.piece)))
+        .map(z => { const { have, need } = along(z.by, now); return { z, have, need, r: z.by.piece !== undefined ? .5 : have / need }; })
+        .sort((x, y) => y.r - x.r)[0];
+      if (best1) cands.push({ t: best1.z.long, have: best1.have, need: best1.need, r: best1.r, piece: best1.z.by.piece !== undefined, line: cardLine(best1.z.by, now, nameOf), pic: best1.z.pic(coat, acc, true) });
+    }
+    next = cands.sort((x, y) => y.r - x.r)[0] || null;
   }
   return { chips, next };
 }
+// Every prize, with how the end card names it.
+const prizes = () => [
+  ...Object.entries(POSES).map(([id, p]) => ({ key: 'pose:' + id, by: p.by, c: 'pose', name: p.name, what: 'pose', long: `La pose ${p.name}`, pic: (coat, acc) => ({ type: 'pose', id, coat, acc }) })),
+  ...COLORS.map(x => ({ key: 'coat:' + x.id, by: x.by, c: 'color', name: x.name, what: 'pelaje', long: `Pelaje ${x.name.toLowerCase()}`, pic: () => ({ type: 'head', coat: x.id, acc: null }) })),
+  ...ACCS.map(a => ({ key: 'acc:' + a.id, by: a.by, c: 'acc', name: a.name, what: 'para tu gato', long: `${a.the} para tu gato`, pic: (coat, acc, lock) => ({ type: 'head', coat, acc: a.id, lockAcc: !!lock }) })),
+];
 // The peeking cat: a second small renderer draws our own cat once per card (dazed, or arms up on a record).
 let peekR = null, peekScene, peekCam, peekCat;
 function drawPeek(rec) { // rec: happy (a record, a tie, a first game or a prize); otherwise dazed
@@ -472,7 +512,7 @@ function drawPeek(rec) { // rec: happy (a record, a tie, a first game or a prize
 /* ---------- test mode and the Lab corner (as in pipo) ---------- */
 // 8 taps on the end card's number bring out the Lab corner with test mode on (or take it all away). The corner stays
 // between visits (jump-lab-shown): «Lab» opens the Lab window (js/lab.js, loaded only in test mode), «−»/«+» turn
-// test mode off and on, «×» takes the corner away. In test mode nothing is saved and the HUD says «Prueba».
+// test mode off and on, «×» takes the corner away. In test mode progress goes to its own copy (jump-test:) and the HUD says «Prueba».
 const DEV = 'jump-dev', LAB_SHOWN = 'jump-lab-shown', LAB_SET = 'jump-lab';
 const unstore = k => { try { localStorage.removeItem(k); } catch {} };
 let devOn = !!store.get(DEV, 0), labShown = devOn || !!store.get(LAB_SHOWN, 0);
@@ -500,12 +540,12 @@ function devBar() {
   dev.textContent = devOn ? '−' : '+'; dev.setAttribute('aria-label', devOn ? 'Cerrar pruebas' : 'Iniciar pruebas');
   labBtn.textContent = bot ? 'Bot' : 'Lab'; labBtn.classList.toggle('on', bot);
 }
+// On and off reload: the progress changes side (real or test) and everything is read again.
 function devStart(panel = false) {
-  devOn = true; store.set(DEV, 1); lab = labSet(); restart();
-  loadLab().then(l => { if (panel) l.open(); });
-  devBar();
+  store.set(DEV, 1); if (panel) store.set('jump-lab-open', { ...store.get('jump-lab-open', {}), open: true });
+  location.reload();
 }
-function devOff() { labUI?.stopBot(); labUI?.close(); devOn = false; unstore(DEV); lab = null; redress(); restart(); devBar(); }
+function devOff() { labUI?.stopBot(); unstore(DEV); location.reload(); }
 let taps = 0, tapAt = 0;
 document.getElementById('overScore').addEventListener('pointerdown', () => {
   const now = performance.now(); taps = now - tapAt < 700 ? taps + 1 : 1; tapAt = now;
@@ -518,7 +558,7 @@ againBtn.addEventListener('click', e => { e.stopPropagation(); if (state === 'ov
 const homeBtn = document.getElementById('home');
 function goHome() {
   if (state !== 'over' || st <= OVER_READY) return;
-  const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
+  const won = wonPoses(prog()), id = won[Math.floor(Math.random() * won.length)];
   firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0);
   restart(true); enterCover(id); drawTags();
 }
@@ -535,7 +575,8 @@ function restart(quiet) {
   runs.length = 0; for (const m of [...temps]) env.remove(m); sinceLive = 0; liveGap = 3; lastLive = nextLive = null; slide = glide = bounce = null;
   document.getElementById('hud').removeAttribute('aria-hidden');
   score = 0; pieceN = lab?.from ?? 0; seenNow.clear(); seenBefore = new Set(store.get(SEEN, ['caja'])); hideNote();
-  for (let i = 0; i < 3; i++) pushPlat(false);
+  seed = replay ?? newSeed(); replay = null; rnd = seeded(seed); log = newLog();
+for (let i = 0; i < 3; i++) pushPlat(false);
   scoreEl.textContent = fmt(score); fitHud(); scoreEl.classList.remove('gold'); bestEl.classList.remove('rec'); showBest();
 // The HUD number keeps its size until it would reach the sound button (centred, so both sides keep room for it), then shrinks.
 function fitHud() {
@@ -568,6 +609,7 @@ function release() {
   const pc = plats[cur], dist = SPEED * hold * (pc.boost?.() ?? 1), p0 = cat.root.position.clone();
   const dir = pc.aim ? new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)) : dirTo();
   launchTo(p0.clone().addScaledVector(dir, dist), dir);
+  const lj = log.jumps[log.jumps.length - 1]; if (lj) { lj.by = 'tú'; lj.hold = Math.round(hold * 1000); }
   sfx.jump(hold / MAXHOLD);
 }
 function launchTo(end, dir, o = {}) {
@@ -576,6 +618,8 @@ function launchTo(end, dir, o = {}) {
   const target = onNext ? plats[cur + 1] : onCur ? plats[cur] : plats[cur + 1];
   end.y = onNext || onCur ? topAt(target, end.x, end.z) : target.h;
   jump = { p0, end, T: .42 + dist * .045, peak: .75 + dist * .24, onNext, onCur, dir, ...o };
+  // Any launch: yours (release fills in the hold) or a piece's (jelly, toaster, spring…).
+  const nx = plats[cur + 1]; log.jumps.push({ n: landed + 1, from: plats[cur].kind, to: nx.kind, by: plats[cur].kind, dist: r2(dist), over: r2((end.x - nx.g.position.x) * dir.x + (end.z - nx.g.position.z) * dir.z) });
   // Landing on a moving deck: the arc follows it while the cat flies.
   if ((onNext || onCur) && target.move && target.deck) { jump.deckPl = target; jump.deckFrom = ctr(target).clone(); }
   state = 'air'; st = 0;
@@ -625,11 +669,12 @@ function toFloor(y = 0) {
   if (jump.spin === undefined) jump.spin = 1;
   sfx.thud(); dust(cat.root.position, 9); buzz(30);
 }
-function landPose() { Object.assign(cat.p, { squash: .8, crouch: .55, arch: .3, ext: 0, stretch: 1, gH: 1, arms: -1.2, elbow: .9, pitch: .3 }); }
+function landPose() { Object.assign(cat.p, { squash: .78, crouch: .55, arch: .3, ext: 0, stretch: 1, gH: 1, arms: -1.2, elbow: .9, pitch: .3 }); }
 function land() {
   const j = jump, pl = j.onCur ? plats[cur] : plats[cur + 1]; landPose(); standY = j.end.y; squish(pl);
   pl.land?.(); pl._dw = null; sfx.landOn(pl.mat); dust(cat.root.position, 5); buzz(8);
-  if (j.onCur) { state = 'land'; st = 0; combo = 0; living(pl, j); return; }
+  const lj = log.jumps[log.jumps.length - 1];
+  if (j.onCur) { if (lj) lj.res = 'misma'; state = 'land'; st = 0; combo = 0; living(pl, j); return; }
   cur++; landed++;
   // Points from the centre outward (Mau, 15 dic 2026): Centro 5 (x2, x3... in a row), Bien 2, Orilla 1.
   let hit = j.onNext;
@@ -637,16 +682,17 @@ function land() {
   if (pl.magnet && hit.d >= .2 && hit.d < pl.magnet) { glide = { from: cat.root.position.clone(), t: 0 }; hit = { ...hit, d: 0, edge: 1 }; }
   const u = hit.d / (hit.d + hit.edge), at = glide ? new THREE.Vector3(pl.g.position.x, standY, pl.g.position.z) : new THREE.Vector3(cat.root.position.x, standY, cat.root.position.z);
   const over = cat.root.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+  if (lj) { lj.d = r2(hit.d); lj.res = hit.d < .2 ? 'centro' : u < .5 ? 'bien' : 'orilla'; lj.edge = r2(hit.edge); }
   if (hit.d < .2) {
     combo++; centres++; maxCombo = Math.max(maxCombo, combo); const pts = 5 * combo;
-    if (!lab && !wonPieces.has(pl.kind) && gotNow.length < 2) { wonPieces.add(pl.kind); gotNow.push(pl.kind); store.set(PIECES, [...wonPieces]); note(nameOf(pl.kind), 'Al álbum', 'got'); }
+    if (!wonPieces.has(pl.kind) && gotNow.length < 2) { wonPieces.add(pl.kind); gotNow.push(pl.kind); store.set(PIECES, [...wonPieces]); note(nameOf(pl.kind), 'Al álbum', 'got'); }
     say(combo > 1 ? `Centro por ${combo}, ${pts} puntos` : `Centro, ${pts} puntos`);
     cat.setMood('happy', 1); sfx.perfect(combo); buzz(18); bullseye(at, combo); j.cheer = true;
     popText('+' + fmt(pts), over, 'big'); flash(combo);
-    setScore(score + pts, true);
+    setScore(score + pts, true); if (lj) { lj.pts = pts; lj.combo = combo; }
   } else if (u < .5) {
-    combo = 0; dropTag(); ring(at, .55); popText('+2', over); sfx.good(); setScore(score + 2);
-  } else { combo = 0; dropTag(); popText('+1', over, 'small'); setScore(score + 1); }
+    combo = 0; dropTag(); ring(at, .55); popText('+2', over); sfx.good(); setScore(score + 2); if (lj) lj.pts = 2;
+  } else { combo = 0; dropTag(); popText('+1', over, 'small'); setScore(score + 1); if (lj) lj.pts = 1; }
   pushPlat(); yawGoal = yawOf(dirTo()); aim();
   yaw = yawGoal + Math.atan2(Math.sin(yaw - yawGoal), Math.cos(yaw - yawGoal)); // the chair and the tray pile up whole turns: take the short way round
   if (hit.edge < .16 && !pl.slide) { state = 'teeter'; st = 0; cat.setMood('wow', 1.1); j.lean = Math.sign(hit.dx * j.dir.x + hit.dz * j.dir.z) || 1; sfx.wobble(); }
@@ -717,8 +763,27 @@ function liveStep(dt, T) {
   if (pc.state === 'pop' || pc.state === 'falling') { chargeStop(); state = 'doomed'; st = 0; cat.setMood('wow', 3); sfx.fall(); }
 }
 
+// How the game ended (same reading as the bot): the first state that leads to losing, and why.
+const FAIL = new Set(['slip', 'fall', 'floor', 'sink', 'doomed']);
+let logPrev = null;
+function watchLog() {
+  if (!log || log.end || !FAIL.has(state)) { logPrev = state; return; }
+  const on = RIDE.has(logPrev), lj = log.jumps[log.jumps.length - 1];
+  const why = state === 'sink' ? 'La caja se abrió' : state === 'doomed' ? 'Reventaron los globos'
+    : state === 'fall' && on ? `Lo aventó: ${nameOf(plats[cur].kind)}` : state === 'slip' && on ? `Se resbaló de: ${nameOf(plats[cur].kind)}`
+    : state === 'slip' ? 'Orilla, casi la libra' : state === 'fall' ? 'Chocó de lado' : lj && lj.over > 0 ? 'Se pasó' : 'No llegó';
+  log.end = { why, on: on ? plats[cur].kind : lj?.to ?? null };
+  if (lj && !on) lj.res = 'cayó';
+  logPrev = state;
+}
+function saveLog() {
+  if (!log || log.saved || bot || !log.jumps.length) return; log.saved = true; // the bot's games have their own report
+  const { saved, ...g } = log; g.score = score; g.centres = centres; g.combo = maxCombo;
+  store.set(LOG, [g, ...store.get(LOG, [])].slice(0, LOG_KEEP));
+}
 function step(dt) {
   st += dt;
+  watchLog();
   const T = { ...REST };
   // A pose may sway the body (ctx.turn); it eases back when the pose ends.
   const turnTo = state === 'cover' ? coverCtx.turn : state === 'idle' && waiting ? waitCtx.turn : 0;
@@ -727,15 +792,14 @@ function step(dt) {
   else if (state === 'coverOut') {
     // Jugar: the cat gets up, the camera opens out to the game's view, the next pieces grow in.
     const u = Math.min(1, st / COVER_OUT);
-    if (u < .2) Object.assign(T, cover.pose(st, coverCtx)); else Object.assign(T, { arms: .04, elbow: .12 });
+    if (u < .2) Object.assign(T, cover.pose(st, coverCtx)); else Object.assign(T, idlePose(cat.t));
     yaw += wrapA(yawGoal - yaw) * (1 - Math.exp(-dt * 5));
     coverK = 1 - (u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
     if (u > .45) for (const pl of plats) delete pl.coverWait;
     if (u > .5) stage.classList.remove('covering');
     if (u >= 1) { state = 'idle'; st = 0; coverK = 0; coverEl.hidden = true; idleFor = 0; }
   } else if (state === 'idle') {
-    T.headYaw = Math.sin(cat.t * .45) * .22; T.headTilt = Math.sin(cat.t * .8) * .06; T.headPitch = -.06;
-    Object.assign(T, { arms: .04, elbow: .12, splay: 0 });
+    Object.assign(T, idlePose(cat.t)); // breath, weight, glances (cat.js)
     // Left alone 3 to 4 minutes on a plain piece, the cat does one of its won poses until you touch.
     idleFor += dt;
     if (!waiting && idleFor > waitAt && !plats[cur].start && !plats[cur].pomAt && !slide && !glide && !bounce) startWait();
@@ -748,7 +812,11 @@ function step(dt) {
     const j = jump, hit = j.onNext || j.onCur, k = hit ? Math.min(st / j.T, 1) : st / j.T;
     // A miss keeps the same arc past its end, down toward the floor.
     const pos = j.p0.clone().lerp(j.end, k); pos.y = THREE.MathUtils.lerp(j.p0.y, j.end.y, k) + j.peak * 4 * k * (1 - k);
-    Object.assign(T, airPose(Math.min(k, 1)), { gH: 0, earBack: .45 * (1 - Math.min(k, 1)), pupil: 1.25 });
+    // The body follows the arc (16 dic 2026, Mau: «el salto está muy seco»): long and leaning back going up, round
+    // at the top, reaching forward coming down; the ears and the tail trail behind the way it moves.
+    const kk = Math.min(k, 1), v = 1 - 2 * kk, ap = airPose(kk);
+    Object.assign(T, ap, { gH: 0, squash: 1 + .1 * Math.max(0, v) ** 1.5 + .05 * Math.max(0, -v) ** 2 - .05 * (1 - v * v), pitch: ap.pitch - .16 * v,
+      earBack: .2 + .55 * Math.max(0, v) - .15 * Math.max(0, -v), tailA: ap.tailA - .35 * v, tailWag: .1, pupil: 1.25 });
     if (hit && j.deckPl) pos.addScaledVector(_v.copy(ctr(j.deckPl)).sub(j.deckFrom).setY(0), Math.min(k, 1));
     if (hit) { cat.root.position.copy(pos); if (k >= 1) land(); }
     else {
@@ -768,6 +836,7 @@ function step(dt) {
     cat.root.position.y = j.edgeY;
     if (st > .75) { state = 'fall'; st = 0; Object.assign(j, { vy: 1.2, vh: j.out.clone().multiplyScalar(1.3), spin: j.lean }); sfx.fall(); j.tipPl?.fallOff(); }
   } else if (state === 'land') {
+    Object.assign(T, settlePose(st));
     // After a centre: both arms up for a moment.
     if (jump.cheer && st > .08) { const c = Math.sin(Math.min(1, (st - .08) / .5) * Math.PI); Object.assign(T, { arms: -2.7 * c, elbow: .2, splay: .5 * c, earBack: 0, headPitch: -.2 * c, tailA: .5 + .4 * c, tailWag: .3 * c }); }
     if (st > (jump.cheer ? .62 : .4)) { state = 'idle'; st = 0; jump.cheer = false; }
@@ -905,8 +974,8 @@ const albumBtn = document.getElementById('albumBtn'), catBtn = document.getEleme
 // What you've already looked at in the album, so what you just won says «Nuevo» on the cover buttons and its card
 // (impeccable critique: no moment rewarded the collector). The first time, everything won so far counts as seen.
 const VIEWED = 'jump-viewed';
-const wonIds = () => [...[...wonPieces].map(k => 'piece:' + k), ...wonPoses(best).map(k => 'pose:' + k),
-  ...COLORS.filter(c => best >= c.need).map(c => 'coat:' + c.id), ...ACCS.filter(a => totalCentres() >= a.need).map(a => 'acc:' + a.id)];
+const realProg = () => ({ best, centres: totalCentres(), pieces: wonPieces });
+const wonIds = () => [...[...wonPieces].map(k => 'piece:' + k), ...prizes().filter(z => got(z.key, z.by, realProg())).map(z => z.key)];
 if (!store.get(VIEWED, null)) store.set(VIEWED, wonIds());
 const viewed = new Set(store.get(VIEWED, []));
 const markViewed = id => { if (allWon() || viewed.has(id)) return; viewed.add(id); store.set(VIEWED, [...viewed]); };
@@ -923,7 +992,7 @@ function openSheet(mode, from) {
   if (state !== 'cover') return;
   coverEl.classList.add('browsing');
   import('./album.js').then(({ openAlbum }) => openAlbum({
-    best: uBest(), centres: uCentres(), centresShown: totalCentres(), intro: INTRO, nameOf, won: allWon() ? new Set(INTRO) : wonPieces, seen: allWon() ? new Set(INTRO) : new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(), viewed: allWon() ? { has: () => true } : viewed, markViewed,
+    best: uBest(), centres: uCentres(), centresShown: totalCentres(), P: prog(), intro: INTRO, nameOf, won: allWon() ? new Set(INTRO) : wonPieces, seen: allWon() ? new Set(INTRO) : new Set(store.get(SEEN, ['caja'])), coat: coatNow(), acc: accNow(), viewed: allWon() ? { has: () => true } : viewed, markViewed,
     setCoat: id => { store.set(COAT, id); redress(); }, setAcc: o => { store.set(ACC, o); redress(); },
     onClose: () => { drawTags(); coverEl.classList.remove('browsing'); from.focus({ preventScroll: true }); },
   }, mode));
@@ -934,7 +1003,7 @@ for (const [b, m] of [[albumBtn, 'album'], [catBtn, 'gato']]) {
 }
 document.getElementById('play').addEventListener('pointerdown', e => e.stopPropagation());
 function startWait() {
-  const won = waitPoses(uBest()), id = won[Math.floor(Math.random() * won.length)];
+  const won = waitPoses(prog()), id = won[Math.floor(Math.random() * won.length)];
   waiting = POSES[id]; waitCtx = poseCtx(); waiting.start?.(waitCtx);
 }
 // Any touch ends the pose: the cat gets up into the charge; the butterfly flies off.
@@ -988,14 +1057,14 @@ window.__game = { note, flash, intro: INTRO, INTRO_EVERY, nameOf, get pieceN() {
   // The Lab's choices: saved, and used from the next game on. bot(on): while the bot plays, taps do nothing.
   get labSet() { return labSet(); }, set labSet(v) { store.set(LAB_SET, v); if (devOn) { const was = allWon(); lab = { ...v }; if (was !== allWon()) redress(); } },
   // To the cover from anywhere (the Lab).
-  home() { const won = wonPoses(uBest()), id = won[Math.floor(Math.random() * won.length)]; firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(true); enterCover(id); },
+  home() { const won = wonPoses(prog()), id = won[Math.floor(Math.random() * won.length)]; firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(true); enterCover(id); },
   bot(on) { bot = on; devBar(); }, get muted() { return isMuted(); }, set muted(v) { setMuted(v); }, mute() { setMuted(true); },
   off: () => devOff(), get best() { return best; },
   // The Lab: any cover pose now (as when the game opens), or the long-wait pose now.
   cover(id) { firstKind = POSES[id].piece; firstDir = new THREE.Vector3(-1, 0, 0); restart(); enterCover(id); },
-  waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses(Infinity))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
+  waitNow(id) { if (state !== 'idle') return; endWait(); waiting = POSES[id] || POSES[(k => k[Math.floor(Math.random() * k.length)])(wonPoses({ all: true }))]; waitCtx = poseCtx(); waiting.start?.(waitCtx); },
   get glide() { return glide; }, get bounce() { return bounce; }, get slide() { return slide; },
-  get state() { return state; }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
+  get state() { return state; }, get seed() { return seed; }, get testing() { return TESTING; }, testProgress(how) { testProgress(how); location.reload(); }, prog: k => store.get(k, null), setProg(k, v) { store.set(k, v); location.reload(); }, get log() { return log; }, get kinds() { return kinds; }, playSeed(n) { replay = n >>> 0; restart(); }, get yaw() { return yaw; }, get jump() { return jump; }, get st() { return st; }, get hold() { return hold; }, get score() { return score; }, get cat() { return cat; }, get plats() { return plats; }, get cur() { return cur; }, get idleFor() { return idleFor; }, get lounge() { return lounge; }, setScore };
 
 // Test mode stays on between visits, with the Lab window as it was left.
 devBar();

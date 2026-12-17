@@ -13,15 +13,19 @@
 // (that was the salmon box).
 import * as THREE from 'three';
 import { look, calmBrush } from './look.js';
-import { Cat, REST } from './cat.js';
+import { Cat, REST, idlePose, settlePose } from './cat.js';
 import { PROPS, seeded } from './props.js';
 import { LIVE, LIVE_NAMES } from './vivas.js';
 import { POSES } from './cover.js';
 import { COLORS, ACCS, SLOTS, wear, accById } from './wardrobe.js';
 import { thumb, clearQueue } from './thumbs.js';
+import { got, along, howLine } from './unlock.js';
 
 const fmt = n => n.toLocaleString('es-MX');
-const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.' };
+const COLOR_ABOUT = { lila: 'El de siempre.', atigrado: 'Rayas en el lomo y ojos verdes.', gris: 'Gris claro, ojos azules.', menta: 'De fantasía, como el lila.', rosa: 'Rosa suave, ojos morados.', cafe: 'Café con rayas oscuras.', esmoquin: 'Negro con blanco: parece de traje.', noche: 'Azul de noche con rayas doradas.',
+  tigre: 'Naranja encendido con rayas negras de verdad.', vaquita: 'Blanco con manchas negras y una oreja oscura.', calico: 'Tres colores: blanco, naranja y negro, como el de la abuela.',
+  puntas: 'Crema con cara, orejas, patas y cola de chocolate. Ojos azules.', carey: 'Negro moteado de naranja y canela.', nevado: 'Gris de nieve con pintas de anillo.',
+  atardecer: 'Del lomo morado a la panza dorada, con su sol.', galaxia: 'Azul de noche con nubes rosas, estrellas y la cola de oro.', arcoiris: 'Seis rayas de colores en el lomo.', dorado: 'De oro con brillitos. El más difícil.' };
 const ABOUT = {
   caja: 'La de siempre: firme y ancha.', maleta: 'Con ruedas y cierre; cae plano.', libros: 'Una pila de libros de lomo dorado.',
   cobijas: 'Dobladas a rayas; se hunde un poco al caer.', lavadora: 'Alta y cuadrada, con patas y cajón.', puff: 'Suave: se hunde al caer y rebota.',
@@ -88,7 +92,34 @@ function build() {
 // Locked prizes: far ones are a dashed place with their number; only the next one, or one within half again of
 // what you have, shows its picture, locked (Mau, 16 dic 2026). Same rule for poses, colours and accessories.
 const near = (have, need, first) => first || need <= Math.max(have, 1) * 1.5;
-const poseNear = id => { const p = POSES[id]; return G.best >= p.unlock || near(G.best, p.unlock, Object.values(POSES).find(x => G.best < x.unlock) === p); };
+// How each prize is won is mixed (record, centres or a piece; js/unlock.js, Mau 16 dic 2026). Each one shows its
+// way with a mark taken from the game (voted with the impeccable shape pass): the gold sparkle of the record card,
+// the gold rings of a Centro, or the picture of the piece to land on.
+const has = (key, by) => got(key, by, G.P);
+const SPARK = '<svg class="mk" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5 12.3 7.7 18.5 10 12.3 12.3 10 18.5 7.7 12.3 1.5 10 7.7 7.7Z"/></svg>';
+const RINGS = '<svg class="mk rings" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="3.6"/></svg>';
+const isPiece = by => by.piece !== undefined;
+const amount = by => by.best ?? by.centres;
+// The first locked one of each way in a list is always near (it's «the next one»).
+const firsts = items => { const out = new Set(); for (const w of ['best', 'centres']) { const f = items.find(([k, by]) => by[w] !== undefined && !has(k, by)); if (f) out.add(f[0]); } return out; };
+const nearBy = (by, first) => isPiece(by) ? G.seen.has(by.piece) || G.won.has(by.piece) : near(by.best !== undefined ? G.best : G.centres, amount(by), first);
+// The small picture of a piece, for marks.
+function mini(kind, ink) {
+  const id = 'm' + Math.random().toString(36).slice(2); let now = true, src = '';
+  thumb({ type: 'piece', kind }, ink, url => { if (now) src = url; else { const img = document.getElementById(id); if (img) img.src = url; } });
+  now = false; return `<img id="${id}" alt=""${src ? ` src="${src}"` : ''}>`;
+}
+// The chip on a near locked card: sparkle + record, rings + centres, or the piece.
+const wayTag = by => isPiece(by) ? `<i class="ctg way piece" title="${G.nameOf(by.piece)}">${mini(by.piece, false)}</i>` : `<i class="ctg way">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</i>`;
+// A far one: a dashed place with its mark and what it needs; a piece one shows that piece in ink.
+const farSlot = by => isPiece(by)
+  ? `<div class="scard slot way" role="img" aria-label="Se gana con una pieza que no has visto">${`<span class="pic">${mini(by.piece, true)}</span>`}<b>Una pieza nueva</b></div>`
+  : `<div class="scard slot way" role="img" aria-label="Se gana con ${fmt(amount(by))} ${by.best !== undefined ? 'de récord' : 'centros'}"><span class="pic big">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</span><b>${by.best !== undefined ? 'de récord' : 'centros'}</b></div>`;
+// What a locked one needs, in the detail and on Tu gato's sticker: the line, and a bar unless it's a piece.
+const needs = by => `<p class="sstat${isPiece(by) ? ' way' : ''}">${isPiece(by) ? mini(by.piece, false) : ''}${howLine(by, G.P, G.nameOf)}</p>${isPiece(by) ? '' : (({ have, need }) => bar(have, need))(along(by, G.P))}`;
+const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS} o cayendo en el centro de una pieza`;
+const poseEntries = () => Object.entries(POSES).map(([k, p]) => ['pose:' + k, p.by]);
+const poseNear = id => { const p = POSES[id]; return has('pose:' + id, p.by) || nearBy(p.by, firsts(poseEntries()).has('pose:' + id)); };
 // Only what can be opened: pieces you have seen, poses won or near.
 const open = i => tab === 'piezas' ? G.won.has(G.intro[i]) || G.seen.has(G.intro[i]) : poseNear(Object.keys(POSES)[i]);
 function step(d) {
@@ -125,7 +156,7 @@ function draw() {
   body.classList.toggle('fill', mode === 'gato' || detail !== null);
   if (mode === 'gato') return drawCat(body);
   if (detail !== null) return drawDetail(body);
-  const nWon = G.intro.filter(k => G.won.has(k)).length, nPoses = Object.values(POSES).filter(p => G.best >= p.unlock).length;
+  const nWon = G.intro.filter(k => G.won.has(k)).length, nPoses = Object.entries(POSES).filter(([k, p]) => has('pose:' + k, p.by)).length;
   let html = `<nav class="stabs"><button type="button" data-tab="piezas" class="${tab === 'piezas' ? 'on' : ''}">Piezas <small>${nWon}/${G.intro.length}</small></button><button type="button" data-tab="poses" class="${tab === 'poses' ? 'on' : ''}">Poses <small>${nPoses}/${Object.keys(POSES).length}</small></button></nav>`;
   if (tab === 'piezas') {
     const next = G.intro.findIndex(k => !G.won.has(k) && !G.seen.has(k));
@@ -138,11 +169,11 @@ function draw() {
       return `<div class="scard slot" role="img" aria-label="Pieza ${i + 1}, por descubrir"><span class="pic big">${i + 1}</span><b>Por ver</b></div>`;
     }).join('')}</div>`;
   } else {
-    html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato.</p><div class="sgrid four">${Object.entries(POSES).map(([id, p], i) => {
-      const ok = G.best >= p.unlock;
-      if (!poseNear(id)) return `<div class="scard slot" role="img" aria-label="Pose con récord ${fmt(p.unlock)}"><span class="pic big">${fmt(p.unlock)}</span><b>de récord</b></div>`;
+    html += `<p class="slead">Salen en la portada y cuando dejas al gato quieto un rato. Se ganan ${LEGEND}.</p><div class="sgrid four">${Object.entries(POSES).map(([id, p], i) => {
+      const ok = has('pose:' + id, p.by);
+      if (!poseNear(id)) return farSlot(p.by);
       return ok ? `<button type="button" class="scard won" data-item="${i}" ${tilt(i)}>${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${isNew('pose:' + id) ? '<i class="ctg gold">Nueva</i>' : ''}</button>`
-        : `<button type="button" class="scard seen" data-item="${i}">${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b><i class="ctg">récord ${fmt(p.unlock)}</i></button>`;
+        : `<button type="button" class="scard seen" data-item="${i}">${pic({ type: 'pose', id, coat: G.coat, acc: G.acc }, false)}<b>${p.name}</b>${wayTag(p.by)}</button>`;
     }).join('')}</div>`;
   }
   body.innerHTML = html;
@@ -157,9 +188,9 @@ function drawDetail(body) {
     // How to win one is said once, above the grid; the label only says what the piece is (Mau, 16 dic 2026).
     name = G.nameOf(key); about = ABOUT[key] + (LIVE_NAMES[key] ? ' Es una pieza con vida.' : ''); status = '';
   } else {
-    const p = POSES[key], ok = G.best >= p.unlock; locked = !ok; id = 'pose:' + key;
+    const p = POSES[key], ok = has('pose:' + key, p.by); locked = !ok; id = 'pose:' + key;
     name = p.name; about = ABOUT['p:' + key];
-    status = ok ? '' : `<p class="sstat">Récord ${fmt(p.unlock)} · llevas ${fmt(G.best)}</p>${bar(G.best, p.unlock)}`;
+    status = ok ? '' : needs(p.by);
   }
   if (!locked) { const fresh = isNew(id); stamp = `<span class="stamp${fresh ? ' fresh' : ''}">${fresh ? '¡Nueva!' : 'Ya es tuya'}</span>`; G.markViewed(id); }
   // How to play with it: a small chip on top of the stage that goes away by itself, only when you open one
@@ -202,8 +233,8 @@ function drawCat(body) {
   let info;
   if (trying) {
     const c = trying.coat && COLORS.find(x => x.id === trying.coat), a = trying.acc && accById(trying.acc);
-    info = c ? `<small class="sput try">Bloqueado</small><h3>${c.name}</h3><p class="sstat">Récord ${fmt(c.need)} · llevas ${fmt(G.best)}</p>${bar(G.best, c.need)}`
-      : `<small class="sput try">Bloqueado · así te verías</small><h3>${a.name}</h3><p class="sstat">${fmt(a.need)} centros · llevas ${fmt(G.centresShown ?? G.centres)}</p>${bar(G.centres, a.need)}`;
+    info = c ? `<small class="sput try">Bloqueado</small><h3>${c.name}</h3>${needs(c.by)}`
+      : `<small class="sput try">Bloqueado · así te verías</small><h3>${a.name}</h3>${needs(a.by)}`;
   } else if (gtab === 'color') info = `<small class="sput">Puesto</small><h3>${cw.name}</h3><p>${COLOR_ABOUT[cw.id]}</p>`;
   else {
     // The one you just touched leads; if you took it off, it says so; the rest of the outfit goes in one line.
@@ -215,21 +246,20 @@ function drawCat(body) {
   }
   // Far ones are a dashed place with what they need; only the next one, or one within half again of what you have,
   // shows its picture and can be tried on (Mau, 16 dic 2026: «bloquea los que le falte mucho con su número»).
-  const far = (need, unit) => `<div class="scard slot" role="img" aria-label="Se gana con ${fmt(need)} ${unit}"><span class="pic big">${fmt(need)}</span><b>${unit === 'centros' ? 'centros' : 'de récord'}</b></div>`;
-  const nextC = COLORS.find(c => G.best < c.need), nextA = ACCS.find(a => G.centres < a.need);
-  const accCard = a => { const ok = G.centres >= a.need, on = G.acc[a.slot] === a.id, tr = trying?.acc === a.id, nw = ok && isNew('acc:' + a.id);
-    if (!ok && !near(G.centres, a.need, a === nextA)) return far(a.need, 'centros');
-    return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(a.need)}</i>`}</button>`; };
+  const firstC = firsts(COLORS.map(c => ['coat:' + c.id, c.by])), firstA = firsts(ACCS.map(a => ['acc:' + a.id, a.by]));
+  const accCard = a => { const ok = has('acc:' + a.id, a.by), on = G.acc[a.slot] === a.id, tr = trying?.acc === a.id, nw = ok && isNew('acc:' + a.id);
+    if (!ok && !nearBy(a.by, firstA.has('acc:' + a.id))) return farSlot(a.by);
+    return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : wayTag(a.by)}</button>`; };
   const grid = gtab === 'color'
-    ? `<div class="sgrid four">${COLORS.map(c => { const ok = G.best >= c.need, on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
-        if (!ok && !near(G.best, c.need, c === nextC)) return far(c.need, 'récord');
-        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : `<i class="ctg">${fmt(c.need)}</i>`}</button>`; }).join('')}</div>`
+    ? `<div class="sgrid four">${COLORS.map(c => { const ok = has('coat:' + c.id, c.by), on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
+        if (!ok && !nearBy(c.by, firstC.has('coat:' + c.id))) return farSlot(c.by);
+        return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : wayTag(c.by)}</button>`; }).join('')}</div>`
     : SLOTS.map(sl => `<section class="sslot" aria-label="${sl.name}"><h3>${sl.name}</h3><div class="sgrid four">${ACCS.filter(a => a.slot === sl.id).map(accCard).join('')}</div></section>`).join('');
-  for (const c of COLORS) if (gtab === 'color' && G.best >= c.need) G.markViewed('coat:' + c.id);
-  for (const a of ACCS) if (gtab === 'acc' && G.centres >= a.need) G.markViewed('acc:' + a.id);
+  for (const c of COLORS) if (gtab === 'color' && has('coat:' + c.id, c.by)) G.markViewed('coat:' + c.id);
+  for (const a of ACCS) if (gtab === 'acc' && has('acc:' + a.id, a.by)) G.markViewed('acc:' + a.id);
   body.innerHTML = `<div class="stage" id="sstage"><div class="sinfo corner">${info}</div></div>
     <nav class="stabs"><button type="button" data-gtab="color" class="${gtab === 'color' ? 'on' : ''}">Color</button><button type="button" data-gtab="acc" class="${gtab === 'acc' ? 'on' : ''}">Accesorio</button></nav>
-    <div class="sscroll"><p class="slead">${gtab === 'color' ? 'Se ganan con tu récord. Toca uno para ponértelo o probártelo.' : `Uno por lugar. Se ganan con los centros de todas tus partidas: llevas ${fmt(G.centresShown ?? G.centres)}.`}</p>
+    <div class="sscroll"><p class="slead">${gtab === 'color' ? `Se ganan ${LEGEND}. Toca uno para ponértelo o probártelo.` : `Uno por lugar. Se ganan ${LEGEND}. Llevas ${fmt(G.centresShown ?? G.centres)} centros.`}</p>
     ${grid}</div>`;
   // Trying on a locked colour: the cat is a lilac silhouette, like a locked pose; a locked accessory is tried on in
   // colour, so you see how it looks (Mau, 16 dic 2026). Something just put on the back: the cat shows its back.
@@ -238,7 +268,7 @@ function drawCat(body) {
 }
 function pick(kind, id) {
   const it = kind === 'coat' ? COLORS.find(x => x.id === id) : accById(id);
-  const ok = kind === 'coat' ? G.best >= it.need : G.centres >= it.need;
+  const ok = has(kind + ':' + it.id, it.by);
   const same = trying && (kind === 'coat' ? trying.coat === id : trying.acc === id);
   let hop = 1;
   if (ok) {
@@ -267,6 +297,20 @@ function airPose(k) {
   const [k0, a] = AIR[i], [k1, b] = AIR[i + 1], e = smooth((k - k0) / (k1 - k0)), o = { ...REST, gH: 0 };
   for (const key in a) o[key] = a[key] + (b[key] - a[key]) * e;
   return o;
+}
+// The body follows the arc, as in the game (16 dic 2026): long going up, round at the top, reaching coming down.
+function arcPose(k) {
+  const v = 1 - 2 * k, o = airPose(k);
+  return Object.assign(o, { squash: 1 + .1 * Math.max(0, v) ** 1.5 + .05 * Math.max(0, -v) ** 2 - .05 * (1 - v * v), pitch: o.pitch - .16 * v, earBack: .2 + .55 * Math.max(0, v), tailA: o.tailA - .35 * v, tailWag: .1, pupil: 1.2 });
+}
+// Tu gato's hop when you put something on (16 dic 2026, Mau: «el salto está muy seco»): it gets ready, jumps,
+// tucks, and lands on a spring, instead of the whole cat going up and down in one piece. k scales it (.5: taking off).
+const HOP = { prep: .16, air: .42 };
+function hopPose(h, k) {
+  if (h < HOP.prep) { const e = smooth(h / HOP.prep); return { y: 0, T: { crouch: .45 * k * e, arms: 1.1 * k * e, elbow: .3 + .3 * e, pitch: .18 * k * e, squash: 1 - .1 * k * e, earBack: .4 * e, tailA: .2 } }; }
+  h -= HOP.prep;
+  if (h < HOP.air) { const u = h / HOP.air; return { y: Math.sin(Math.PI * u) * .3 * k, T: { ...arcPose(u), gH: 0 } }; }
+  return { y: 0, T: settlePose(h - HOP.air, k) };
 }
 // The piece on its floor; your cat waits beside it, jumps on, and the piece does its thing. Tap: again.
 // Living pieces run their own reactions from js/vivas.js through a small host (the recipe book tugs and slams, the
@@ -299,7 +343,7 @@ function pieceScene(kind, locked) {
   const tick = (t, dt) => {
     for (let i = runs.length - 1; i >= 0; i--) if (runs[i].next(dt).done) runs.splice(i, 1);
     if (!STILL[kind]) p.tick?.(dt);
-    s.u += dt; const u = s.u, top = topNow(); let T = { ...REST, headYaw: Math.sin(t * .6) * .2, tailWag: .12 }, lift = 0, sq = 1, z = 0;
+    s.u += dt; const u = s.u, top = topNow(); let T = { ...REST, ...idlePose(t, 3) }, lift = 0, sq = 1, z = 0;
     if (react !== 'rise') p.g.position.y = 0;
     if (react === 'sink' || react === 'bounce') p.g.scale.y = 1;
     if (s.ph === 'wait') { // on the floor, turning back to the piece (away from you), then a crouch before the jump
@@ -312,12 +356,12 @@ function pieceScene(kind, locked) {
       s.x = up ? sx * (1 - e) : sx * e;
       s.y = (up ? top * (1 - (1 - k) ** 3) : top * (1 - k ** 3)) + .45 * Math.sin(Math.PI * k);
       cat.root.rotation.y = up ? -Math.PI / 2 : -Math.PI / 2 - Math.PI * smooth(k / .3); // turns away from you
-      T = airPose(k);
+      T = arcPose(k);
       if (k >= 1) { if (up) { go('land'); if (!locked) p.land?.(); if (REAL[kind] && !locked) p.start?.(); } else { s.turn = 1; go('wait'); if (REAL[kind] || p.land) fresh(); } }
     } else { // landed: settle, then stand and look around; the piece reacts
       s.x = 0; s.y = top; cat.root.rotation.y = -Math.PI / 2;
-      const r = s.ph === 'land' ? u : u + .4, f = Math.exp(-r * 6);
-      Object.assign(T, { squash: 1 - .2 * f, crouch: .55 * f, arch: .3 * f, arms: -1.2 * f, elbow: .25 + .65 * f, pitch: .3 * f });
+      const r = s.ph === 'land' ? u : u + .4;
+      if (r < .6) Object.assign(T, settlePose(r)); // a spring, like the game
       if (s.ph === 'land' && u > .4) go('idle');
       if (react === 'sink') { sq = 1 - soft * Math.exp(-r * 3.5) * Math.cos(r * 9); }
       else if (react === 'bounce') { const b = Math.abs(Math.sin(r * Math.PI / .55)) * .5 * Math.exp(-r * 1.6); lift = r < 2.2 ? b : 0; sq = 1 - .12 * Math.exp(-r * 4) * Math.abs(Math.cos(r * Math.PI / .55)); if (lift > .02) Object.assign(T, airPose(.85)); }
@@ -354,7 +398,12 @@ function poseScene(id) {
 // Tu gato: what you just put on its back, the cat shows it, its back three-quarters.
 function catScene(coat, acc, back) {
   const cat = dressed(coat, acc);
-  return { obj: cat.root, sway: back ? Math.PI - .8 : .8, cat, env: { yTop: 2.3, r: .7 }, tick: (t, dt) => cat.update(dt, { ...REST, arms: .04, elbow: .12, headYaw: Math.sin(t * .45) * .22, headTilt: Math.sin(t * .8) * .06, headPitch: -.06, tailWag: .15 }) };
+  return { obj: cat.root, sway: back ? Math.PI - .8 : .8, cat, env: { yTop: 2.3, r: .7 }, hops: true,
+    tick: (t, dt, yaw, hop) => {
+      const T = { ...REST, ...idlePose(t, 7) };
+      if (hop && hop.t < HOP.prep + HOP.air + .6) { const h = hopPose(hop.t, hop.k); Object.assign(T, h.T); cat.root.position.y = h.y; } else cat.root.position.y = 0;
+      cat.update(dt, T);
+    } };
 }
 
 /* ---------- The viewer: one renderer, the game's orthographic view; drag turns it (with a little momentum);
@@ -414,8 +463,7 @@ function makeViewer() {
       if (o.idle > 2.5 && !calm()) o.yaw += (s.sway + Math.sin(o.t * .5) * .3 - o.yaw) * (1 - Math.exp(-dt * 1.5));
     }
     pivot.rotation.y = o.yaw;
-    s.tick?.(o.t, dt, o.yaw);
-    if (s.cat) s.cat.root.position.y = o.hopT < .45 ? Math.sin(o.hopT / .45 * Math.PI) * .18 * o.hopK : 0;
+    s.tick?.(o.t, dt, o.yaw, calm() ? null : { t: o.hopT, k: o.hopK });
     frame();
     scene.overrideMaterial = o.locked ? silAll : null;
     calmBrush(() => r.render(scene, cam)); o.raf = requestAnimationFrame(loop);

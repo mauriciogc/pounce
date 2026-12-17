@@ -1,19 +1,30 @@
-// What the cat can wear (Mau, 15 dic 2026, all approved in dev/look-gato.html): coats won with the record and
-// accessories won with the centres gathered across all games.
+// What the cat can wear (Mau, 15 dic 2026, all approved in dev/look-gato.html). How each one is won (`by`: record,
+// centres or a piece in the album) is mixed since 16 dic 2026, see js/unlock.js.
 // One per place (Mau, 16 dic 2026, voted in dev/ropero.html): head, eyes, muzzle, chest and back, all at once;
 // the scarf always stays. The bow was taken out (Mau); 12 new ones joined the 4 that stayed.
 import * as THREE from 'three';
 import { part, M, flat } from './look.js';
 
 export const COLORS = [
-  { id: 'lila', name: 'Lila', need: 0, sw: '#9f9fe0' },
-  { id: 'atigrado', name: 'Naranja atigrado', need: 300, sw: '#f6a13c' },
-  { id: 'gris', name: 'Gris perla', need: 600, sw: '#babdc4' },
-  { id: 'menta', name: 'Menta', need: 1000, sw: '#96d8bf' },
-  { id: 'rosa', name: 'Rosa algodón', need: 1500, sw: '#f7a7b8' },
-  { id: 'cafe', name: 'Atigrado café', need: 2500, sw: '#a67a55' },
-  { id: 'esmoquin', name: 'Esmoquin', need: 4000, sw: '#2c2f48' },
-  { id: 'noche', name: 'Noche', need: 6000, sw: '#3d4c94' },
+  { id: 'lila', name: 'Lila', by: { best: 0 }, sw: '#9f9fe0' },
+  { id: 'atigrado', name: 'Naranja atigrado', by: { best: 300 }, sw: '#f6a13c' },
+  { id: 'gris', name: 'Gris perla', by: { centres: 100 }, sw: '#babdc4' },
+  { id: 'menta', name: 'Menta', by: { piece: 'frigobar' }, sw: '#96d8bf' },
+  { id: 'rosa', name: 'Rosa algodón', by: { best: 1500 }, sw: '#f7a7b8' },
+  { id: 'cafe', name: 'Atigrado café', by: { centres: 300 }, sw: '#a67a55' },
+  { id: 'esmoquin', name: 'Esmoquin', by: { best: 4000 }, sw: '#2c2f48' },
+  { id: 'noche', name: 'Noche', by: { piece: 'cobijas' }, sw: '#3d4c94' },
+  // Harder, with more than one colour (Mau, 16 dic 2026: «sorpréndeme»).
+  { id: 'tigre', name: 'Tigre', by: { best: 5000 }, sw: '#f28c2c' },
+  { id: 'vaquita', name: 'Vaquita', by: { centres: 500 }, sw: '#f7f6f2' },
+  { id: 'calico', name: 'Calicó', by: { piece: 'sillon' }, sw: '#ef9435' },
+  { id: 'puntas', name: 'Puntas chocolate', by: { best: 7500 }, sw: '#f2e4cc' },
+  { id: 'carey', name: 'Carey', by: { piece: 'rascador' }, sw: '#2e2426' },
+  { id: 'nevado', name: 'Nevado', by: { centres: 1000 }, sw: '#e4e6ee' },
+  { id: 'atardecer', name: 'Atardecer', by: { piece: 'hamaca' }, sw: '#e86a9a' },
+  { id: 'galaxia', name: 'Galaxia', by: { best: 10000 }, sw: '#262c6a' },
+  { id: 'arcoiris', name: 'Arcoíris', by: { centres: 1500 }, sw: '#b08aff' },
+  { id: 'dorado', name: 'Dorado', by: { best: 15000 }, sw: '#f2c24a' },
 ];
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -215,22 +226,22 @@ export const SLOTS = [
 ];
 // In the order they are won (centres across all games). `the` is the name with its article, for the end card.
 export const ACCS = [
-  { id: 'gorrito', slot: 'cabeza', name: 'Gorrito tejido', the: 'El gorrito tejido', need: 25, about: 'Tejido, con pompón.', make: beanie },
-  { id: 'palma', slot: 'cabeza', name: 'Sombrero de palma', the: 'El sombrero de palma', need: 40, about: 'De palma tejida, con cordón rojo.', make: strawHat },
-  { id: 'corazon', slot: 'ojos', name: 'Lentes de corazón', the: 'Los lentes de corazón', need: 60, about: 'Rosas: se te ven los ojos.', make: heartGlasses },
-  { id: 'lentes', slot: 'ojos', name: 'Lentes redondos', the: 'Los lentes redondos', need: 75, about: 'Redondos, de armazón de tinta.', make: glasses },
-  { id: 'gorra', slot: 'cabeza', name: 'Gorra', the: 'La gorra', need: 100, about: 'Verde, con visera y botón.', make: cap },
-  { id: 'bigote', slot: 'hocico', name: 'Bigote', the: 'El bigote', need: 125, about: 'Con las puntas enroscadas.', make: moustache },
-  { id: 'delantal', slot: 'pecho', name: 'Delantal', the: 'El delantal', need: 150, about: 'Con bolsillo rojo y moño atrás.', make: apron },
-  { id: 'chef', slot: 'cabeza', name: 'Gorro de chef', the: 'El gorro de chef', need: 200, about: 'Inflado como pan.', make: chefHat },
-  { id: 'oscuros', slot: 'ojos', name: 'Lentes oscuros', the: 'Los lentes oscuros', need: 250, about: 'Misterioso.', make: sunglasses },
-  { id: 'mochila', slot: 'espalda', name: 'Mochilita del mandado', the: 'La mochilita del mandado', need: 300, about: 'En la espalda, para el mandado.', make: backpack },
-  { id: 'fiesta', slot: 'cabeza', name: 'Gorrito de fiesta', the: 'El gorrito de fiesta', need: 400, about: 'Morado de puntos, chueco.', make: partyHat },
-  { id: 'tortuga', slot: 'espalda', name: 'Mochila de tortuga', the: 'La mochila de tortuga', need: 450, about: 'Caparazón verde con placas.', make: turtle },
-  { id: 'corona', slot: 'cabeza', name: 'Corona de papel', the: 'La corona de papel', need: 500, about: 'De papel dorado.', make: crown },
-  { id: 'medalla', slot: 'pecho', name: 'Medalla de oro', the: 'La medalla de oro', need: 600, about: 'Para los que llegan lejos.', make: medal },
-  { id: 'capa', slot: 'espalda', name: 'Capa', the: 'La capa', need: 800, about: 'Roja, con broche dorado.', make: cape },
-  { id: 'alas', slot: 'espalda', name: 'Alitas', the: 'Las alitas', need: 1000, about: 'Aletean despacio.', make: wings },
+  { id: 'gorrito', slot: 'cabeza', name: 'Gorrito tejido', the: 'El gorrito tejido', by: { centres: 25 }, about: 'Tejido, con pompón.', make: beanie },
+  { id: 'palma', slot: 'cabeza', name: 'Sombrero de palma', the: 'El sombrero de palma', by: { centres: 50 }, about: 'De palma tejida, con cordón rojo.', make: strawHat },
+  { id: 'corazon', slot: 'ojos', name: 'Lentes de corazón', the: 'Los lentes de corazón', by: { centres: 80 }, about: 'Rosas: se te ven los ojos.', make: heartGlasses },
+  { id: 'lentes', slot: 'ojos', name: 'Lentes redondos', the: 'Los lentes redondos', by: { centres: 120 }, about: 'Redondos, de armazón de tinta.', make: glasses },
+  { id: 'gorra', slot: 'cabeza', name: 'Gorra', the: 'La gorra', by: { best: 800 }, about: 'Verde, con visera y botón.', make: cap },
+  { id: 'bigote', slot: 'hocico', name: 'Bigote', the: 'El bigote', by: { centres: 200 }, about: 'Con las puntas enroscadas.', make: moustache },
+  { id: 'delantal', slot: 'pecho', name: 'Delantal', the: 'El delantal', by: { piece: 'estufa' }, about: 'Con bolsillo rojo y moño atrás.', make: apron },
+  { id: 'chef', slot: 'cabeza', name: 'Gorro de chef', the: 'El gorro de chef', by: { piece: 'libro' }, about: 'Inflado como pan.', make: chefHat },
+  { id: 'oscuros', slot: 'ojos', name: 'Lentes oscuros', the: 'Los lentes oscuros', by: { best: 1500 }, about: 'Misterioso.', make: sunglasses },
+  { id: 'mochila', slot: 'espalda', name: 'Mochilita del mandado', the: 'La mochilita del mandado', by: { piece: 'bolsa' }, about: 'En la espalda, para el mandado.', make: backpack },
+  { id: 'fiesta', slot: 'cabeza', name: 'Gorrito de fiesta', the: 'El gorrito de fiesta', by: { piece: 'gelatina' }, about: 'Morado de puntos, chueco.', make: partyHat },
+  { id: 'tortuga', slot: 'espalda', name: 'Mochila de tortuga', the: 'La mochila de tortuga', by: { centres: 350 }, about: 'Caparazón verde con placas.', make: turtle },
+  { id: 'corona', slot: 'cabeza', name: 'Corona de papel', the: 'La corona de papel', by: { best: 4000 }, about: 'De papel dorado.', make: crown },
+  { id: 'medalla', slot: 'pecho', name: 'Medalla de oro', the: 'La medalla de oro', by: { best: 2500 }, about: 'Para los que llegan lejos.', make: medal },
+  { id: 'capa', slot: 'espalda', name: 'Capa', the: 'La capa', by: { piece: 'silla' }, about: 'Roja, con broche dorado.', make: cape },
+  { id: 'alas', slot: 'espalda', name: 'Alitas', the: 'Las alitas', by: { piece: 'globo' }, about: 'Aletean despacio.', make: wings },
 ];
 export const accById = id => ACCS.find(a => a.id === id);
 

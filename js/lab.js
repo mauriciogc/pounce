@@ -8,7 +8,7 @@ import { POSES } from './cover.js';
 const OPEN = 'jump-lab-open', BOT = 'jump-lab-bot';
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const TABS = [['partida', 'Partida'], ['portada', 'Portada'], ['bot', 'Bot'], ['objetos', 'Objetos']];
+const TABS = [['partida', 'Partida'], ['registro', 'Registro'], ['portada', 'Portada'], ['bot', 'Bot'], ['objetos', 'Objetos']];
 
 export function mount(G) {
   if (!document.querySelector('link[href$="css/lab.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/lab.css', import.meta.url).href; document.head.append(l); }
@@ -21,38 +21,61 @@ export function mount(G) {
   let tab = get(OPEN, {}).tab || 'partida', run = null, last = get(BOT, null);
   const save = () => put(OPEN, { open: !el.hidden, tab });
 
+  const kv = (title, rows) => `<section><h4>${title}</h4><dl class="lab-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
+  const sel = (id, opts, v) => `<select data-set="${id}">${opts.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   const chips = (items, on, pick) => `<div class="lab-row">${items.map(([k, t]) => `<button type="button" data-${pick}="${k}" class="${on(k) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   function draw() {
     for (const b of el.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === tab);
     const set = G.labSet;
     if (tab === 'partida') {
+      // Distilled (impeccable, 16 dic 2026: «demasiados botones… no se lee bien»): what this game is, at a glance;
+      // what to try in two lists and one main button; play it again; leave tests. Like pipo's Partida.
+      const now = G.lab || {}, live = Object.entries(LIVE_NAMES);
+      const starts = [[0, 'Desde el inicio'], ...G.intro.map((k, i) => [Math.max(0, i * G.INTRO_EVERY - 2), k]).filter(([, k]) => LIVE_NAMES[k]).map(([n, k]) => [n, `Antes de ${LIVE_NAMES[k].toLowerCase()} (pieza ${n + 2})`])];
+      const startName = n => (starts.find(([k]) => +k === +n) || [0, `Pieza ${n}`])[1];
       body.innerHTML = `
-        <section><h4>Pieza con vida</h4>${chips([['', 'Normal'], ...Object.entries(LIVE_NAMES)], k => (set.piece ?? '') === k, 'piece')}
-          <p class="lab-info">Con una pieza elegida, sale una de cada dos.</p></section>
-        <section><h4>Empezar en</h4>${chips([[0, 'Inicio'], ...G.intro.map((k, i) => [Math.max(0, i * G.INTRO_EVERY - 2), k]).filter(([, k]) => LIVE_NAMES[k]).map(([n, k]) => [n, LIVE_NAMES[k]])], k => +k === set.from, 'from')}
-          <p class="lab-info">Arranca justo antes de que entre esa pieza, con todas las anteriores.</p></section>
-        <section><div class="lab-row"><button type="button" class="go" data-act="start">Empezar ya</button></div>
-          <p class="lab-info">Lo que elijas se usa desde la siguiente partida. En pruebas no se guardan récords.</p></section>
-        <section><h4>Salir</h4><div class="lab-row"><button type="button" data-act="off">Salir de pruebas</button></div></section>`;
+        ${kv('Esta partida', [['Semilla', G.seed], ['Pieza con vida', now.piece ? LIVE_NAMES[now.piece] : 'Normal'], ['Empieza', startName(now.from || 0)], ['Saltos', G.log?.jumps.length || 0], ['Puntos', G.score.toLocaleString('es-MX')]])}
+        <section><h4>Probar</h4>
+          <label class="lab-field">Pieza con vida${sel('piece', [['', 'Normal (como el juego)'], ...live], set.piece ?? '')}</label>
+          <label class="lab-field">Empezar${sel('from', starts, set.from ?? 0)}</label>
+          <button type="button" class="go wide" data-act="start">Empezar ya</button>
+          <p class="lab-info">Con una pieza elegida sale una de cada dos.</p></section>
+        <section><h4>Volver a jugarla</h4><div class="lab-two"><button type="button" data-act="again">Misma semilla</button><button type="button" data-act="fresh">Semilla nueva</button></div></section>
+        <section><h4>Modo pruebas</h4><button type="button" class="stop wide" data-act="off">Salir de pruebas</button>
+          <p class="lab-info">Al salir vuelves a tu avance de verdad, tal como lo dejaste.</p></section>`;
+    } else if (tab === 'registro') {
+      // Each game's seed and jumps (jump-log, the last 20). Same seed + same progress and Lab choices = same course.
+      const games = get('jump-log', []), when = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      body.innerHTML = `
+        <section><h4>Esta partida</h4><p class="lab-info" style="margin-top:0">Semilla <b>${G.seed}</b> · ${G.log?.jumps.length || 0} saltos</p>
+          <div class="lab-row"><button type="button" data-act="again">Otra vez igual</button><button type="button" data-act="seed">Usar una semilla…</button></div>
+          <p class="lab-info">La semilla decide el recorrido: qué piezas, hacia dónde y a qué distancia. Con la misma semilla, el mismo progreso y lo mismo elegido en Partida, sale el mismo recorrido.</p></section>
+        <section><h4>Últimas partidas</h4>${games.length ? `<ul class="lab-log">${games.map((g, i) => `<li><div><b>${g.score.toLocaleString('es-MX')}</b> <span>${when(g.at)}${g.test ? ' · prueba' : ''}</span></div>
+            <div class="lab-info">${g.jumps.length} saltos · ${g.centres} centro${g.centres === 1 ? '' : 's'}${g.combo > 1 ? ` · combo x${g.combo}` : ""} · ${g.end?.why || 'Sin terminar'}${g.end?.on ? ` (${G.nameOf(g.end.on)})` : ''}</div>
+            <div class="lab-row"><button type="button" data-replay="${g.seed}">Jugar igual</button><button type="button" data-copylog="${i}">Copiar</button></div></li>`).join('')}</ul>`
+          : '<p class="lab-info" style="margin-top:0">Todavía no hay: termina una partida.</p>'}
+          <p class="lab-info">Se guardan las últimas 20 (las del bot no). «Copiar» da cada salto: de qué pieza a cuál, cuánto lo mantuviste, a qué distancia del centro cayó y los puntos.</p></section>`;
     } else if (tab === 'portada') {
-      const list = Object.entries(POSES);
+      // Test progress is its own copy: nothing here touches the real one (Mau, 16 dic 2026).
+      const list = Object.entries(POSES), P = k => G.prog(k), nPieces = (P('jump-pieces') || []).length;
+      const pick = get('jump-lab-pose', list[0][0]);
       body.innerHTML = `
-        <section><h4>Premios</h4>${chips([['0', 'Lo que llevo'], ['1', 'Todo ganado']], k => !!+k === !!G.labSet.all, 'all')}
-          <div class="lab-row" style="margin-top:6px"><button type="button" class="go" data-act="home">Ir a Inicio</button></div>
-          <p class="lab-info">Con «Todo ganado» tienes todas las piezas, poses, colores y accesorios para ver el Álbum y Tu gato. No toca tu progreso: al salir de pruebas vuelve a lo que llevas.</p></section>
-        <section><h4>Tu progreso de verdad</h4>
-          <p class="lab-info">Ahora: récord ${get('jump-best', 0).toLocaleString('es-MX')}, ${get('jump-centres', 0).toLocaleString('es-MX')} centros, ${get('jump-pieces', []).length} de ${G.intro.length} piezas.</p>
-          <p class="lab-info" style="margin-top:6px">Récord</p>${chips([[0, '0'], [300, '300'], [1000, '1,000'], [2500, '2,500'], [6000, '6,000']], () => false, 'pbest')}
-          <p class="lab-info" style="margin-top:6px">Centros juntados</p>${chips([[0, '0'], [25, '25'], [100, '100'], [300, '300'], [500, '500']], () => false, 'pcen')}
-          <p class="lab-info" style="margin-top:6px">Piezas ganadas (en orden)</p>${chips([[0, '0'], [5, '5'], [10, '10'], [G.intro.length, 'Todas']], () => false, 'ppie')}
-          <div class="lab-row" style="margin-top:8px"><button type="button" data-act="wipe">Empezar desde 0</button></div>
-          <p class="lab-info">Esto sí cambia lo que llevas (para probar como jugador nuevo o con ciertos premios) y recarga. Para jugar con eso, sal de pruebas: en pruebas no se gana nada.</p></section>
-        <section><h4>Ver la portada</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'cover')}
-          <p class="lab-info">Como al abrir el juego. Afuera de pruebas sale una al azar de las ganadas.</p></section>
-        <section><h4>Pose de espera ya</h4>${chips(list.map(([k, p]) => [k, p.name]), () => false, 'wait')}
-          <p class="lab-info">En el juego la hace sola si dejas al gato quieto 3 a 4 minutos en una pieza normal. Aquí, ahora (con el gato quieto).</p></section>
-        <section><h4>Cuándo se ganan</h4><ul class="lab-when">${list.map(([, p]) => `<li><b>${p.unlock}</b><span>${p.name}</span></li>`).join('')}</ul>
-          <p class="lab-info">Con el récord. Las de 0 se tienen desde el principio.</p></section>`;
+        <section><h4>Premios</h4><div class="lab-two">${['0', '1'].map(k => `<button type="button" data-all="${k}" class="${!!+k === !!G.labSet.all ? 'on' : ''}">${+k ? 'Todo ganado' : 'Lo que llevo'}</button>`).join('')}</div>
+          <button type="button" class="go wide" data-act="home">Ir a Inicio</button>
+          <p class="lab-info">«Todo ganado» abre todo el Álbum y Tu gato para verlos; no cambia nada.</p></section>
+        ${kv('Avance de prueba', [['Récord', (P('jump-best') || 0).toLocaleString('es-MX')], ['Centros', (P('jump-centres') || 0).toLocaleString('es-MX')], ['Piezas', `${nPieces} de ${G.intro.length}`]])}
+        <section>
+          <div class="lab-grid">
+            <label>Récord${sel('pbest', [['', '—'], [0, '0'], [300, '300'], [1000, '1,000'], [2500, '2,500'], [6000, '6,000']], '')}</label>
+            <label>Centros${sel('pcen', [['', '—'], [0, '0'], [25, '25'], [100, '100'], [300, '300'], [1000, '1,000']], '')}</label>
+            <label>Piezas${sel('ppie', [['', '—'], [0, '0'], [5, '5'], [10, '10'], [G.intro.length, 'Todas']], '')}</label>
+          </div>
+          <div class="lab-two"><button type="button" data-act="zero">Desde 0</button><button type="button" data-act="copyreal">Copiar el real</button></div>
+          <p class="lab-info">Es una copia solo para pruebas: aquí ganas y reinicias sin tocar tu avance de verdad. Al cambiar algo se recarga.</p></section>
+        <section><h4>Poses</h4>
+          <label class="lab-field">Pose${sel('pose', list.map(([k, p]) => [k, `${p.name} · ${p.by.best === 0 ? 'de inicio' : p.by.best ? `récord ${p.by.best.toLocaleString('es-MX')}` : p.by.centres ? `${p.by.centres} centros` : `pieza: ${G.nameOf ? G.nameOf(p.by.piece) : p.by.piece}`}`]), pick)}</label>
+          <div class="lab-two"><button type="button" data-act="cover">Ver en la portada</button><button type="button" data-act="wait">Hacerla ya</button></div>
+          <p class="lab-info">«Hacerla ya»: la de espera, con el gato quieto en una pieza.</p></section>`;
     } else if (tab === 'bot') {
       const o = get(BOT + '-set', { skill: 'normal', total: 100, speed: 40 });
       const sel = (id, opts, v) => `<select data-set="${id}">${opts.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
@@ -77,6 +100,14 @@ export function mount(G) {
 
   el.addEventListener('change', e => {
     const s = e.target.dataset.set; if (!s) return;
+    const v = e.target.value;
+    if (s === 'piece') { G.labSet = { ...G.labSet, piece: v || null }; return; }
+    if (s === 'from') { G.labSet = { ...G.labSet, from: +v }; return; }
+    if (s === 'pose') { put('jump-lab-pose', v); return; }
+    if (/^p(best|cen|pie)$/.test(s) && v === '') return;
+    if (s === 'pbest') { G.setProg('jump-best', +v); return; }
+    if (s === 'pcen') { G.setProg('jump-centres', +v); return; }
+    if (s === 'ppie') { const k = G.intro.slice(0, +v); put('jump-test:seen', [...new Set([...(G.prog('jump-seen') || []), ...k])]); G.setProg('jump-pieces', k); return; }
     const o = get(BOT + '-set', { skill: 'normal', total: 100, speed: 40 }); o[s] = s === 'skill' ? e.target.value : +e.target.value; put(BOT + '-set', o);
     if (s === 'speed' && run) G.speed = o.speed;
   });
@@ -85,23 +116,19 @@ export function mount(G) {
     const d = b.dataset;
     if (d.tab) { tab = d.tab; save(); draw(); return; }
     if ('x' in d) { close(); return; }
-    if ('piece' in d) { G.labSet = { ...G.labSet, piece: d.piece || null }; draw(); return; }
-    if ('from' in d) { G.labSet = { ...G.labSet, from: +d.from }; draw(); return; }
-    if (d.cover) { G.cover(d.cover); return; }
-    if (d.wait) { G.waitNow(d.wait); return; }
     if (d.try) { G.labSet = { ...G.labSet, piece: d.try }; G.restart(); tab = 'partida'; save(); draw(); return; }
     if (d.all !== undefined) { G.labSet = { ...G.labSet, all: !!+d.all }; draw(); return; }
     if (d.act === 'home') { G.home(); return; }
-    // Real progress (Mau, 15 dic 2026: «que me permita comenzar desde 0 todo, o ya con ciertos puntos y centros o piezas»).
-    if (d.pbest !== undefined) { put('jump-best', +d.pbest); location.reload(); return; }
-    if (d.pcen !== undefined) { put('jump-centres', +d.pcen); location.reload(); return; }
-    if (d.ppie !== undefined) { const k = G.intro.slice(0, +d.ppie); put('jump-pieces', k); put('jump-seen', [...new Set([...get('jump-seen', []), ...k])]); location.reload(); return; }
-    if (d.act === 'wipe') {
-      if (!confirm('¿Borrar récord, centros, piezas, colores y accesorios? Tu configuración del Lab se queda.')) return;
-      for (const k of ['jump-best', 'jump-seen', 'jump-pieces', 'jump-centres', 'jump-coat', 'jump-acc', 'jump-viewed']) localStorage.removeItem(k);
-      location.reload(); return;
-    }
-    if (d.act === 'start') { G.lab = { ...G.labSet }; G.restart(); return; }
+    if (d.act === 'again') { G.playSeed(G.seed); draw(); return; }
+    if (d.act === 'seed') { const v = prompt('Semilla (un número)'); if (v && /^\d+$/.test(v.trim())) { G.playSeed(+v.trim()); draw(); } return; }
+    if (d.replay) { G.playSeed(+d.replay); return; }
+    if (d.copylog !== undefined) { const g = get('jump-log', [])[+d.copylog]; navigator.clipboard?.writeText(logText(g, G.nameOf)).then(() => { b.textContent = 'Copiado'; }, () => { b.textContent = 'No se pudo copiar'; }); return; }
+    if (d.act === 'cover') { G.cover(get('jump-lab-pose', Object.keys(POSES)[0])); return; }
+    if (d.act === 'wait') { G.waitNow(get('jump-lab-pose', Object.keys(POSES)[0])); return; }
+    if (d.act === 'zero') { G.testProgress('zero'); return; }
+    if (d.act === 'copyreal') { G.testProgress('copy'); return; }
+    if (d.act === 'fresh') { G.restart(); draw(); return; }
+    if (d.act === 'start') { G.lab = { ...G.labSet }; G.restart(); draw(); return; }
     if (d.act === 'off') { G.off(); return; }
     if (d.act === 'bot') { startRun(); return; }
     if (d.act === 'stop') { run?.stop(); return; }
@@ -127,4 +154,13 @@ export function mount(G) {
     restore: () => { if (get(OPEN, {}).open) open(); },
     stopBot: () => run?.stop(),
   };
+}
+
+// One game's log as plain text, a jump per line.
+const RES = { centro: 'Centro', bien: 'Bien', orilla: 'Orilla', misma: 'En la misma', 'cayó': 'Se cayó' };
+function logText(g, nameOf) {
+  const head = `Partida ${new Date(g.at).toLocaleString('es-MX')} · semilla ${g.seed}${g.test ? ' · prueba' : ''}${g.piece ? ` · pieza ${nameOf(g.piece)}` : ''}${g.from ? ` · desde la pieza ${g.from}` : ''}`;
+  const sum = `${g.score} puntos · ${g.jumps.length} saltos · ${g.centres} centro${g.centres === 1 ? '' : 's'}${g.combo > 1 ? ` · combo x${g.combo}` : ""} · ${g.end?.why || 'sin terminar'}`;
+  const rows = g.jumps.map(j => [j.n, `${nameOf(j.from)} > ${nameOf(j.to)}`, j.by === 'tú' ? `${j.hold} ms` : `lo lanzó ${nameOf(j.by)}`, `${j.dist} m`, RES[j.res] || '?', j.d != null ? `a ${j.d} del centro` : `${j.over > 0 ? '+' : ''}${j.over}`, j.pts ? `+${j.pts}${j.combo > 1 ? ` x${j.combo}` : ''}` : ''].join('\t'));
+  return [head, sum, '', ['#', 'Salto', 'Presión', 'Distancia', 'Resultado', 'Dónde', 'Puntos'].join('\t'), ...rows].join('\n');
 }
