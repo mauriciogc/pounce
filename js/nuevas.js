@@ -424,14 +424,17 @@ function pecera() {
 // (Mau: «esta quiero que sea especial»). The page drives the play: bat() kicks the pompom.
 function rascador() {
   const g = new THREE.Group(), TOP = 1.39;
-  add(g, box(1.05, .1, 1.05, 0xc9b8e8, {}, .04));
+  // Carpet on the base and the platform: a fuzzy speckle and a few tufts of shed fur (18 dic 2026).
+  const carpet = sharedTex('carpet', () => { const t = canvasTex(128, 128, (c, W) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, W); for (let i = 0; i < 900; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(120,90,170,.18)' : 'rgba(255,255,255,.6)'; c.fillRect(Math.random() * W, Math.random() * W, 2, 2); }
+    c.strokeStyle = 'rgba(160,160,200,.6)'; c.lineWidth = 1; for (let k = 0; k < 4; k++) { const x = Math.random() * W, y = Math.random() * W; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - .5) * 14, y + (Math.random() - .5) * 14); c.stroke(); } } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; });
+  add(g, box(1.05, .1, 1.05, 0xd8cbf0, { map: carpet }, .04));
   const tree = new THREE.Group(); g.add(tree);
   // The rope, frayed where the cat scratches (a pale patch of loose threads at paw height).
   const rope = canvasTex(64, 256, c => { c.fillStyle = '#d8c08e'; c.fillRect(0, 0, 64, 256); c.strokeStyle = '#a88a55'; c.lineWidth = 3; for (let y = 0; y < 256; y += 7) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 3); c.stroke(); }
     c.fillStyle = 'rgba(245,232,200,.7)'; c.fillRect(8, 120, 30, 60); c.strokeStyle = '#f3e6c8'; c.lineWidth = 1.5; for (let i = 0; i < 26; i++) { const x = 6 + (i * 13) % 34, y = 118 + (i * 29) % 64; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 4, y + 6, x + 2, y + 12); c.stroke(); } });
   rope.wrapT = THREE.RepeatWrapping; rope.repeat.set(1, 3);
   add(tree, part(new THREE.CylinderGeometry(.15, .15, 1.15, 20), M(0xffffff, { map: rope })), 0, .67, 0);
-  add(tree, cyl(.6, .12, 0xc9b8e8, {}, .05, 40), 0, 1.22, 0);
+  add(tree, cyl(.6, .12, 0xd8cbf0, { map: carpet }, .05, 40), 0, 1.22, 0);
   const bed = new THREE.Mesh(new THREE.TorusGeometry(.48, .1, 12, 40), M(0xb4a2dd)); add(tree, part(bed.geometry, bed.material), 0, 1.38, 0).rotation.x = Math.PI / 2;
   add(tree, cyl(.46, .06, 0xe8def8, {}, .03, 36), 0, 1.33, 0);
   const PX = .42, PZ = .4, swing = new THREE.Group(); add(tree, swing, PX, 1.24, PZ);
@@ -682,6 +685,11 @@ function sorpresa() {
   const g = new THREE.Group(), S = .95;
   const tex = canvasTex(128, 128, c => { c.fillStyle = '#ffd76a'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#e8457a'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) c.fillRect(i * 32, j * 32, 32, 32); });
   add(g, part(roundBox(S, S, S, .06), M(0xffffff, { map: tex })));
+  // A burst with a big «?» on two sides (18 dic 2026): what's inside is the surprise.
+  const burst = (c, W) => { const C = W / 2; c.fillStyle = '#ffffff'; c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, r = i % 2 ? W * .36 : W * .48; c.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r); } c.closePath(); c.fill();
+    c.strokeStyle = '#2a2150'; c.lineWidth = 5; c.stroke(); c.font = `800 ${W * .5}px "Baloo 2", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3d8fb5'; c.lineWidth = 8; c.strokeText('?', C, C + W * .04); c.fillText('?', C, C + W * .04); };
+  add(g, sticker('boxQ', .56, .56, burst, 160), 0, S * .5, S / 2 + .003).rotation.z = .1;
+  add(g, sticker('boxQ', .56, .56, burst, 160), -S / 2 - .003, S * .5, 0).rotation.y = -Math.PI / 2;
   const lid = new THREE.Group(); add(g, lid, 0, S, -S / 2);
   add(lid, box(S + .04, .07, S + .04, 0x3d8fb5, { surface: 'glossy' }, .03), 0, 0, S / 2);
   const crank = new THREE.Group(); add(g, crank, S / 2 + .02, S * .55, 0);
