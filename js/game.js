@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { look, CEL, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
-import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows } from './props.js';
+import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows, onPropSound } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
@@ -119,7 +119,7 @@ const MAT = { lavadora: 'metal', bascula: 'metal', bote: 'metal', microondas: 'm
   puff: 'suave', canasta: 'suave', costal: 'suave', chiles: 'suave', cobijas: 'suave', tapete: 'suave', bolsa: 'suave', almohada: 'suave', silla: 'suave',
   maleta: 'plastico', tambo: 'plastico', llantas: 'plastico', rejas: 'plastico', garrafon: 'plastico', sillas: 'plastico', sandia: 'plastico',
   olla: 'loza', jardinera: 'loza', hielo: 'loza', gelatina: 'pastel' };
-onSound((name, arg) => sfx[name]?.(arg));
+onSound((name, arg) => sfx[name]?.(arg)); onPropSound(name => sfx[name]?.());
 // Living pieces (js/vivas.js) talk to the game through this env: effects, sounds, and whether the cat rides them.
 const RIDE = new Set(['idle', 'land', 'teeter', 'charge']);
 const runs = [], temps = new Set();
@@ -163,7 +163,7 @@ const ctr = p => p.move && p.deck ? (p.deck.updateWorldMatrix(true, false), p.de
 // kind joins, in INTRO order (plain and living ones in between), with a quick «Nuevo» note when it appears.
 // The new one is always the very next piece; after that it mixes with the others.
 // Living pieces go in between (Mau, 15 dic 2026: «intercálalas, una con vida cada 2 normales»): caja, then two
-// plain, one living, two plain, one living… so the floor cushion joins at piece 16.
+// plain, one living, two plain, one living… so the floor cushion joins at piece 10.
 const INTRO = (() => {
   const plain = HOME_TIERS.flatMap(t => t.add), living = LIVE_TIERS.flatMap(t => t.add), out = [plain[0]];
   for (let i = 1, j = 0; i < plain.length || j < living.length;) {
@@ -171,7 +171,7 @@ const INTRO = (() => {
     if (j < living.length) out.push(living[j++]);
   }
   return out;
-})(), INTRO_EVERY = 5;
+})(), INTRO_EVERY = 3; // was 5 (18 dic 2026, Mau: «baja un poco los alcances de los obj para que salgan»)
 const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
 let pieceN = 0; // pieces made this game (the Lab can start further on)
 // One living piece every 3 or 4 plain ones, from those already in (was 7 or 8; Mau, 16 dic 2026: the frágil and the

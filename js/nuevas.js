@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { M, flat, part, canvasTex } from './look.js';
 import { roundBox, roundCyl, compact, popDoor } from './props.js';
+import { latheUV, sharedTex } from './skin.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
@@ -18,6 +19,14 @@ function contact(g, w, d, round = true) {
   const m = new THREE.Mesh(round ? new THREE.CircleGeometry(.5, 40) : new THREE.PlaneGeometry(1, 1), CONTACT);
   m.scale.set(w * 1.08, d * 1.08, 1); m.rotation.x = -Math.PI / 2; m.position.y = .004; m.renderOrder = -1; g.add(m); return m;
 }
+// Wood grain on white, tinted by the material's colour (18 dic 2026: the new pieces get their painted detail).
+const grainTex = () => sharedTex('nuevasGrain', () => { const t = canvasTex(256, 256, (c, W) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, W);
+  let s = 3; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  c.strokeStyle = 'rgba(90,50,20,.22)'; c.lineWidth = 2; for (let y = 3; y < W; y += 7 + r() * 9) { c.beginPath(); for (let x = 0; x <= W; x += 12) c.lineTo(x, y + Math.sin(x * .025 + y * .3) * 4); c.stroke(); }
+  c.fillStyle = 'rgba(90,50,20,.3)'; for (let i = 0; i < 3; i++) { const x = r() * W, y = r() * W; c.beginPath(); c.ellipse(x, y, 10, 5, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(90,50,20,.2)'; c.beginPath(); c.ellipse(x, y, 16, 8, 0, 0, 7); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 40; i++) c.fillRect(r() * W, r() * W, 14, 1); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; });
+// A flat picture laid on a face (stickers, printed panels). Its texture is shared, so it's never freed.
+const sticker = (key, w, h, draw, pw = 128, ph = Math.round(pw * h / w)) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(0xffffff, { map: sharedTex(key, () => canvasTex(pw, ph, draw)), transparent: true }));
 const fixed = (g, h, hit, extra = {}) => ({ g, h, hit, top: () => h, ...extra });
 // Sounds the pieces make on their own (a toast popping, a plate on the floor): the host plugs in its sfx.
 let hear = () => {};
@@ -96,9 +105,14 @@ function sillon() {
 function buro() {
   const g = new THREE.Group(), W = .95, H = .9, D = .85;
   for (const [x, z] of [[-.38, .33], [.38, .33], [-.38, -.33], [.38, -.33]]) add(g, cyl(.05, .14, 0x6d4122, {}, .02, 10), x, 0, z);
-  add(g, box(W, H - .14, D, 0xb07a4a, {}, .06), 0, .14, 0);
+  add(g, box(W, H - .14, D, 0xd6a26e, { map: grainTex() }, .06), 0, .14, 0);
+  // On top, besides the lamp: a crocheted doily and the reading glasses (18 dic 2026).
+  const doily = add(g, new THREE.Mesh(new THREE.CircleGeometry(.22, 20), M(0xfffaf0, { surface: 'fabric' })), .14, H + .004, .08); doily.rotation.x = -Math.PI / 2;
+  const specs = new THREE.Group(); add(g, specs, .16, H + .03, .1); specs.rotation.y = .5;
+  for (const x of [-.06, .06]) { const l = add(specs, part(new THREE.TorusGeometry(.045, .009, 6, 18), M(0x2f2a30, { surface: 'glossy' }), { w: .003 }), x, 0, 0); l.rotation.x = -Math.PI / 2 + .25; }
+  add(specs, new THREE.Mesh(new THREE.BoxGeometry(.03, .008, .008), M(0x2f2a30)), 0, .01, 0);
   // The drawer slides out when the cat lands: reading glasses, letters, keys and a pencil inside.
-  const drawer = add(g, box(W - .16, .3, .04, 0xc48c58, {}, .02), 0, .5, D / 2);
+  const drawer = add(g, box(W - .16, .3, .04, 0xe0ae78, { map: grainTex() }, .02), 0, .5, D / 2);
   add(drawer, ball(.045, 0xe8c66a, { surface: 'glossy' }), 0, .15, .05);
   const tray = add(drawer, box(W - .24, .2, .5, 0x9a6a3e, {}, .02), 0, .06, -.27);
   const stuff = canvasTex(192, 128, c => {
@@ -134,8 +148,15 @@ function buro() {
 // (Mau: «cuando caiga que se salga un plato»).
 function platos() {
   const g = new THREE.Group(), plates = [], T = .052; let y = 0;
+  // The good china (18 dic 2026): a ring of little blue flowers near the rim, the well a shade warmer, a fine gold line.
+  const china = (base, flower) => sharedTex('china' + base, () => { const t = canvasTex(512, 128, (c, W, H) => { c.fillStyle = base; c.fillRect(0, 0, W, H);
+    const v = y => H * (1 - y); c.fillStyle = 'rgba(240,225,190,.45)'; c.fillRect(0, 0, W, v(.86)); // the well (v up to the centre)
+    c.fillStyle = '#d9b44a'; c.fillRect(0, v(.585), W, 2); c.fillRect(0, v(.8), W, 2);
+    for (let x = 8; x < W; x += 32) { c.fillStyle = flower; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.beginPath(); c.ellipse(x + Math.cos(a) * 5, v(.69) + Math.sin(a) * 5, 4, 3, a, 0, 7); c.fill(); } c.fillStyle = '#f2c14e'; c.beginPath(); c.arc(x, v(.69), 2.5, 0, 7); c.fill();
+      c.fillStyle = '#58a86a'; c.beginPath(); c.ellipse(x + 15, v(.69) + 3, 5, 2, .5, 0, 7); c.fill(); } }); return t; });
+  const plateA = M(0xffffff, { map: china('#fbfaf4', '#2f6fb5'), surface: 'enamel' }), plateB = M(0xffffff, { map: china('#eef3fb', '#e8574a'), surface: 'enamel' });
   for (let i = 0; i < 11; i++) {
-    const p = add(g, cyl(.56, .055, i % 2 ? 0xfbfaf4 : 0xeef3fb, { surface: 'enamel' }, .025, 32, .6), Math.sin(i * 1.7) * .025, y, Math.cos(i * 2.3) * .025);
+    const p = add(g, part(latheUV(roundCyl(.56, .055, .025, 32, .6)), i % 2 ? plateA : plateB), Math.sin(i * 1.7) * .025, y, Math.cos(i * 2.3) * .025);
     if (i % 2 === 0) { const rim = new THREE.Mesh(new THREE.TorusGeometry(.57, .014, 6, 48), M(0x2f6fb5, { surface: 'enamel' })); rim.rotation.x = Math.PI / 2; rim.position.y = .05; p.add(rim); }
     p.userData.y = y; plates.push(p); y += T;
   }
@@ -249,12 +270,26 @@ function cubeta() {
   const body = new THREE.Group(); tip.add(body);
   const pts = [new THREE.Vector2(0, 0)]; for (let i = 0; i <= 4; i++) pts.push(new THREE.Vector2(.62 - i * .002, i * .03));
   pts.push(new THREE.Vector2(.5, .72), new THREE.Vector2(.47, .76), new THREE.Vector2(0, .76));
-  add(body, part(new THREE.LatheGeometry(pts, 40), M(0xd9483b, { surface: 'glossy' })));
+  // Moulded plastic (18 dic 2026): fine rings, «20 L» and a recycling mark stamped in, scuffs near the rim.
+  const bt = sharedTex('cubeta', () => canvasTex(256, 128, (c, W, H) => { c.fillStyle = '#d9483b'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(120,20,15,.18)'; for (let y = 6; y < H * .55; y += 9) c.fillRect(0, y, W, 2);
+    c.fillStyle = 'rgba(130,25,20,.55)'; c.font = '800 20px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(W * .3, H * .35); c.scale(1, -1); c.fillText('20 L', 0, 0); c.restore();
+    c.strokeStyle = 'rgba(255,235,225,.35)'; c.lineWidth = 2; for (let i = 0; i < 10; i++) { const x = Math.random() * W, y = Math.random() * H * .3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 14, y + 2); c.stroke(); } }));
+  add(body, part(latheUV(new THREE.LatheGeometry(pts, 40)), M(0xffffff, { map: bt, surface: 'glossy' })));
   for (const y of [.18, .5]) { const r = new THREE.Mesh(new THREE.TorusGeometry(lerp(.6, .5, y / .72) + .01, .018, 6, 40), M(0xb8352b)); r.rotation.x = Math.PI / 2; add(body, r, 0, y, 0); }
   // Upside down, the handle rests on the floor in front, clear of the bucket, its ends in two lugs by the rim.
   for (const s of [-1, 1]) add(body, box(.08, .12, .1, 0xb8352b, {}, .03), s * .64, .02, 0);
   const h = add(body, part(new THREE.TorusGeometry(.7, .035, 8, 40, Math.PI), M(0x9aa3ad, { surface: 'glossy' }), { w: .006 }), 0, .1, 0);
   h.rotation.x = Math.PI / 2 - .12;
+  // The mop: its stick leaning on the bucket, the wet strings in a heap on the floor; it rattles when the cat lands.
+  // Lying on the floor beside the bucket, its end resting on the handle: the top stays clear for the cat.
+  const mop = new THREE.Group(); add(deck, mop, -.62, 0, .72); mop.rotation.y = -.75;
+  const stick = new THREE.Group(); mop.add(stick); stick.rotation.z = -1.42;
+  add(stick, part(new THREE.CylinderGeometry(.025, .025, 1.05, 8).translate(0, .525, 0), M(0xe8c66a, { map: grainTex() }), { w: .005 }), 0, .1, 0);
+  add(stick, ball(.04, 0x3d8fb5), 0, 1.15, 0);
+  const strings = []; for (let i = 0; i < 26; i++) { const a = i / 26 * TAU * 2.3, rr = .04 + (i % 4) * .035, L = .16 + (i % 3) * .05; strings.push([new THREE.CylinderGeometry(.026, .03, L, 6), new THREE.Matrix4().compose(V(Math.cos(a) * rr, .035 + (i % 2) * .03, Math.sin(a) * rr), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - .3 + (i % 3) * .2, 0, -a + Math.PI / 2)), V(1, 1, 1))]); } // a damp heap of strings
+  const { merge } = { merge: (list) => { const geos = list.map(([gg, m]) => gg.applyMatrix4(m)); const out = new THREE.BufferGeometry(); let pos = [], nor = [], idx = [], off = 0; for (const gg of geos) { const P = gg.attributes.position, N = gg.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); } for (let i = 0; i < gg.index.count; i++) idx.push(gg.index.getX(i) + off); off += P.count; gg.dispose(); } out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setIndex(idx); return out; } };
+  add(mop, part(merge(strings), M(0xf3efe5, { surface: 'fabric' }), { w: .004 }), 0, .02, 0);
+  add(mop, ball(.06, 0x9aa3ad, { surface: 'glossy' }), 0, .09, 0);
   contact(deck, 1.25, 1.25); compact(body);
   // Landing drags it a little in jerks (stick and slip) and tips it up on one rim; it hangs there teetering, then
   // drops back flat with a thump.
@@ -262,11 +297,14 @@ function cubeta() {
   let lt = 9, dragged = 0, slip = 0, lean = 0;
   const p = { g, h: .76, hit: { r: .42 }, deck, move: true, mat: 'plastico', top: () => .76 + R * Math.sin(lean) };
   p.land = () => {
+    mt = 0;
     const a = Math.random() * TAU; dir.set(Math.cos(a), 0, Math.sin(a)); axis.set(dir.z, 0, -dir.x);
     lt = 0; dragged = 0; slip = 0;
     tip.position.copy(dir).multiplyScalar(R); body.position.copy(dir).multiplyScalar(-R);   // pivot on the rim it leans toward
   };
+  let mt = 9;
   p.tick = dt => {
+    if (mt < 3) { mt += dt; stick.rotation.z = -1.42 + shake(mt, .05, 3, 11); stick.rotation.x = shake(mt - .05, .06, 3, 9); }
     if (lt > 3) return; lt += dt;
     // Three jerks of drag in the first .6 s, each one shorter.
     const jerk = Math.floor(lt / .2);
@@ -286,7 +324,13 @@ function baul() {
   const g = new THREE.Group(), W = 1.45, H = .72, D = .9;
   const paint = canvasTex(256, 128, c => { c.fillStyle = '#3d8fb5'; c.fillRect(0, 0, 256, 128); c.fillStyle = '#ffd76a';
     for (const [x, y, s] of [[40, 40, 16], [120, 80, 12], [200, 46, 18], [170, 100, 9]]) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - Math.PI / 2, r = i % 2 ? s * .45 : s; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.fill(); } });
+  // Painted planks under the stars, chips where the paint wore off, a child's crayon drawing taped on (18 dic 2026).
+  { const c = paint.image.getContext('2d'); c.fillStyle = 'rgba(20,50,90,.25)'; for (let y = 25; y < 128; y += 26) c.fillRect(0, y, 256, 2);
+    c.fillStyle = 'rgba(230,200,150,.7)'; for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse(Math.random() * 256, Math.random() * 128, 3 + Math.random() * 4, 2, Math.random() * 3, 0, 7); c.fill(); }
+    c.save(); c.translate(90, 50); c.rotate(-.08); c.fillStyle = '#fffaf0'; c.fillRect(-20, -16, 40, 32); c.strokeStyle = '#e8574a'; c.lineWidth = 2; c.beginPath(); c.arc(-4, 2, 8, 0, 7); c.stroke(); c.beginPath(); c.moveTo(-10, -5); c.lineTo(-7, -11); c.lineTo(-3, -6); c.moveTo(1, -6); c.lineTo(4, -11); c.lineTo(6, -4); c.stroke(); c.strokeStyle = '#58a86a'; c.beginPath(); c.moveTo(-18, 13); c.lineTo(18, 13); c.stroke();
+    c.fillStyle = 'rgba(240,230,190,.85)'; c.fillRect(-8, -19, 16, 5); c.restore(); paint.needsUpdate = true; }
   add(g, part(roundBox(W, H, D, .06), M(0xffffff, { map: paint })));
+  for (const x of [-.45, .45]) for (const y of [.15, .4]) add(g, ball(.022, 0xc9a24a, { surface: 'glossy' }), x, y, D / 2 + .045);
   add(g, box(W + .06, .16, D + .06, 0x2f6f9f, {}, .07), 0, H - .02, 0);
   for (const x of [-.45, .45]) add(g, box(.08, H + .16, D + .08, 0xe8c66a, { surface: 'glossy' }, .02), x, 0, 0);
   add(g, box(.16, .2, .04, 0xe8c66a, { surface: 'glossy' }, .02), 0, H - .22, D / 2 + .01);
@@ -331,10 +375,16 @@ function pecera() {
   const fish = new THREE.Group(); add(bowl, fish, 0, .55, 0);
   const body = add(fish, ball(.1, 0xf28a2e, { surface: 'glossy', w: .005 }), .26, 0, 0); body.scale.set(1.4, 1, .7);
   const tail = add(fish, new THREE.Mesh(new THREE.ConeGeometry(.07, .12, 3), M(0xf28a2e)), .26, 0, -.18); tail.rotation.x = -Math.PI / 2;
+  // Seen through water and glass the fish went grey: it is drawn once more over them, faintly (like the ice's fish).
+  glass.material.depthWrite = water.material.depthWrite = false;
+  const ghostM = M(0xf28a2e, { surface: 'glossy', transparent: true, opacity: .55 });
+  for (const m of [body, tail]) { const gh = new THREE.Mesh(m.geometry, ghostM); gh.renderOrder = 4; m.add(gh); }
   // A few bubbles rise from the weed and start again at the bottom.
   const bubM = flat(0xffffff, { transparent: true, opacity: .7 }), bubs = [0, 1, 2].map(i => { const b = add(bowl, new THREE.Mesh(new THREE.SphereGeometry(.022 - i * .005, 8, 6), bubM), -.16 + i * .02, .2, -.08); b.renderOrder = 3; return b; });
   const board = new THREE.Group(); add(bowl, board, 0, TOP, 0);
-  add(board, box(1.15, .07, 1.15, 0xc48c58, {}, .03));
+  add(board, box(1.15, .07, 1.15, 0xdda36a, { map: grainTex() }, .03));
+  // The fish food sits on the board, in a corner (18 dic 2026).
+  const food = add(board, cyl(.06, .14, 0xf2c14e, { surface: 'glossy', w: .004 }, .015, 14), .44, .07, -.42); add(food, cyl(.062, .035, 0xe8574a, { w: .004 }, .01, 14), 0, .13, 0);
   contact(g, 1.1, 1.1); compact(bowl, [fish, board, ...bubs]);
   const drops = bits(g);
   let t = 0, lt = 9, tip = 0, off = null; const dir = V(1, 0, 0);
@@ -374,14 +424,17 @@ function pecera() {
 // (Mau: «esta quiero que sea especial»). The page drives the play: bat() kicks the pompom.
 function rascador() {
   const g = new THREE.Group(), TOP = 1.39;
-  add(g, box(1.05, .1, 1.05, 0xc9b8e8, {}, .04));
+  // Carpet on the base and the platform: a fuzzy speckle and a few tufts of shed fur (18 dic 2026).
+  const carpet = sharedTex('carpet', () => { const t = canvasTex(128, 128, (c, W) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, W); for (let i = 0; i < 900; i++) { c.fillStyle = Math.random() < .5 ? 'rgba(120,90,170,.18)' : 'rgba(255,255,255,.6)'; c.fillRect(Math.random() * W, Math.random() * W, 2, 2); }
+    c.strokeStyle = 'rgba(160,160,200,.6)'; c.lineWidth = 1; for (let k = 0; k < 4; k++) { const x = Math.random() * W, y = Math.random() * W; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - .5) * 14, y + (Math.random() - .5) * 14); c.stroke(); } } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; });
+  add(g, box(1.05, .1, 1.05, 0xd8cbf0, { map: carpet }, .04));
   const tree = new THREE.Group(); g.add(tree);
   // The rope, frayed where the cat scratches (a pale patch of loose threads at paw height).
   const rope = canvasTex(64, 256, c => { c.fillStyle = '#d8c08e'; c.fillRect(0, 0, 64, 256); c.strokeStyle = '#a88a55'; c.lineWidth = 3; for (let y = 0; y < 256; y += 7) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 3); c.stroke(); }
     c.fillStyle = 'rgba(245,232,200,.7)'; c.fillRect(8, 120, 30, 60); c.strokeStyle = '#f3e6c8'; c.lineWidth = 1.5; for (let i = 0; i < 26; i++) { const x = 6 + (i * 13) % 34, y = 118 + (i * 29) % 64; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 4, y + 6, x + 2, y + 12); c.stroke(); } });
   rope.wrapT = THREE.RepeatWrapping; rope.repeat.set(1, 3);
   add(tree, part(new THREE.CylinderGeometry(.15, .15, 1.15, 20), M(0xffffff, { map: rope })), 0, .67, 0);
-  add(tree, cyl(.6, .12, 0xc9b8e8, {}, .05, 40), 0, 1.22, 0);
+  add(tree, cyl(.6, .12, 0xd8cbf0, { map: carpet }, .05, 40), 0, 1.22, 0);
   const bed = new THREE.Mesh(new THREE.TorusGeometry(.48, .1, 12, 40), M(0xb4a2dd)); add(tree, part(bed.geometry, bed.material), 0, 1.38, 0).rotation.x = Math.PI / 2;
   add(tree, cyl(.46, .06, 0xe8def8, {}, .03, 36), 0, 1.33, 0);
   const PX = .42, PZ = .4, swing = new THREE.Group(); add(tree, swing, PX, 1.24, PZ);
@@ -418,6 +471,12 @@ function tostador() {
   const lever = add(g, box(.16, .07, .1, 0x2a2533, {}, .02), W / 2 + .04, H - .2, 0);
   const dial = add(g, cyl(.06, .05, 0xd9483b, { surface: 'glossy' }, .015, 16), W / 2 + .02, .22, .2); dial.rotation.z = Math.PI / 2;
   const glow = [-.22, .22].map(x => add(g, box(.11, .01, .46, 0xff7a2a, {}, .005), x, H - .004, 0));
+  // Chrome streaks, the browning gauge printed by the dial, and the cord curled on the floor (18 dic 2026).
+  const front = add(g, sticker('toastFront', W * .86, H * .78, (c, Wp, Hp) => { c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(Wp * .12, 0, 10, Hp); c.fillRect(Wp * .2, 0, 4, Hp); c.fillStyle = 'rgba(90,100,120,.18)'; c.fillRect(Wp * .7, 0, 16, Hp);
+    for (let i = 0; i < 6; i++) { c.fillStyle = ['#f3e2b8', '#e9c98a', '#dcae66', '#c98f48', '#a8692e', '#6e4120'][i]; c.beginPath(); c.arc(Wp * .3 + i * 13, Hp * .82, 4.5, 0, 7); c.fill(); } }, 192), 0, H * .45, D / 2 + .002);
+  const pts = []; for (let i = 0; i <= 24; i++) { const u = i / 24; pts.push(V(-W / 2 - .02 - u * .5 + Math.sin(u * 7) * .08, .03 + (u < .08 ? .25 * (1 - u / .08) : 0), -.15 + Math.cos(u * 6) * .18 + u * .2)); }
+  add(g, part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .018, 6), M(0x2a2533), { w: .004 }));
+  add(g, box(.08, .05, .1, 0xf3efe5, {}, .015), pts[24].x - .03, 0, pts[24].z);
   const toasts = [-.22, .22].map(x => { const t = add(g, box(.1, .5, .42, 0xe0a05a, {}, .04), x, H - .48, 0); t.visible = false; return t; });
   contact(g, W, D, false); compact(g, [lever, ...toasts, ...glow]);
   const crumbs = bits(g);
@@ -491,6 +550,12 @@ function tren() {
   add(car, box(1.05, .5, .78, 0xd9483b, { surface: 'glossy' }, .06), 0, .12, 0);
   add(car, box(1.12, .06, .84, 0xffd76a, { surface: 'glossy' }, .03), 0, .6, 0);
   add(car, ball(.06, 0xffd76a, { surface: 'glossy' }), .58, .3, 0);
+  // Painted planks, rivets in the corners and a big «7» on each side; couplers at both ends (18 dic 2026).
+  const side = (z, ry) => { const m = add(car, sticker('wagonSide', .98, .42, (c, Wp, Hp) => { c.strokeStyle = 'rgba(90,20,15,.35)'; c.lineWidth = 2; for (let y = Hp / 4; y < Hp; y += Hp / 4) { c.beginPath(); c.moveTo(4, y); c.lineTo(Wp - 4, y); c.stroke(); }
+    c.fillStyle = '#ffd76a'; for (const [x, y] of [[8, 8], [Wp - 8, 8], [8, Hp - 8], [Wp - 8, Hp - 8]]) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); }
+    c.font = '800 46px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#2a2150'; c.strokeText('7', Wp / 2, Hp / 2 + 3); c.fillText('7', Wp / 2, Hp / 2 + 3); }, 192), 0, .37, z); m.rotation.y = ry; };
+  side(.395, 0); side(-.395, Math.PI);
+  for (const s2 of [-1, 1]) add(car, box(.1, .08, .14, 0x2a2533, {}, .02), s2 * .56, .2, 0);
   const wheels = [];
   for (const x of [-.32, .32]) for (const z of [-.42, .42]) { const w = add(deck, new THREE.Group(), x, .15, z + (z > 0 ? -.04 : .04)); add(w, cyl(.15, .08, 0x2a2150, { surface: 'glossy' }, .02, 20), 0, -.04, 0); add(w, box(.04, .09, .2, 0xffd76a, {}, .01), 0, -.005, 0); w.rotation.x = Math.PI / 2; wheels.push(w); }
   compact(car);
@@ -518,12 +583,18 @@ function aspiradora() {
   add(deck, cyl(.62, .2, 0x3a3f4a, { surface: 'glossy' }, .06, 48));
   add(deck, cyl(.5, .03, 0x23272f, { surface: 'glossy' }, .01, 40), 0, .2, 0);
   const led = add(deck, cyl(.09, .04, 0x5fd3a8, { surface: 'glossy' }, .015, 20), 0, .21, .3);
+  // On top: a fine ring, two printed buttons, a little bump for its eye at the front and a paw sticker (18 dic 2026).
+  const topP = add(deck, sticker('vacTop', 1, 1, (c, Wp) => { const C = Wp / 2; c.strokeStyle = 'rgba(160,170,190,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(C, C, Wp * .46, 0, 7); c.stroke();
+    c.strokeStyle = 'rgba(200,210,225,.8)'; c.lineWidth = 3; c.beginPath(); c.arc(C - 26, C - 40, 9, 0, 7); c.stroke(); c.beginPath(); c.moveTo(C + 18, C - 48); c.lineTo(C + 30, C - 40); c.lineTo(C + 18, C - 32); c.closePath(); c.stroke();
+    c.fillStyle = '#f7a7b8'; c.beginPath(); c.ellipse(C - 70, C + 40, 14, 11, 0, 0, 7); c.fill(); for (const [x, y] of [[-14, -16], [-5, -22], [5, -22], [14, -16]]) { c.beginPath(); c.ellipse(C - 70 + x, C + 40 + y, 5, 6, 0, 0, 7); c.fill(); } }, 256), 0, .213, 0);
+  topP.rotation.x = -Math.PI / 2; topP.position.y = .233; topP.scale.setScalar(.98);
+  const eye = add(deck, ball(.07, 0x15171c, { surface: 'glossy' }), 0, .17, .5); eye.scale.set(1.6, .6, 1);
   const bump = new THREE.Mesh(new THREE.TorusGeometry(.62, .035, 8, 40, Math.PI), M(0x9aa3ad)); bump.rotation.x = Math.PI / 2; add(deck, bump, 0, .1, 0);
   const brushes = [-1, 1].map(s => { const b = add(deck, new THREE.Group(), s * .42, .02, .42); for (let i = 0; i < 3; i++) { const k = add(b, box(.03, .01, .22, 0x2a2150, {}, .004)); k.rotation.y = i / 3 * TAU; } return b; });
   // A soft amber glow around the light while the cat rides it (additive, no shadow, drawn after the deck).
   const glow = add(deck, new THREE.Mesh(new THREE.CircleGeometry(.24, 24), new THREE.MeshBasicMaterial({ color: 0xff9a2a, map: glowTex(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), 0, .255, .3);
   glow.rotation.x = -Math.PI / 2; glow.renderOrder = 2;
-  contact(g, 1.24, 1.24); compact(deck, [led, glow, ...brushes]);
+  contact(g, 1.24, 1.24); compact(deck, [led, glow, topP, ...brushes]);
   const p = { g, h: .23, hit: { r: .5 }, deck, top: () => .23, aim: true, hold: false, ridden: false, mat: 'plastico' };
   let t = 0, v = .9;
   p.tick = dt => {
@@ -614,6 +685,11 @@ function sorpresa() {
   const g = new THREE.Group(), S = .95;
   const tex = canvasTex(128, 128, c => { c.fillStyle = '#ffd76a'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#e8457a'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) c.fillRect(i * 32, j * 32, 32, 32); });
   add(g, part(roundBox(S, S, S, .06), M(0xffffff, { map: tex })));
+  // A burst with a big «?» on two sides (18 dic 2026): what's inside is the surprise.
+  const burst = (c, W) => { const C = W / 2; c.fillStyle = '#ffffff'; c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, r = i % 2 ? W * .36 : W * .48; c.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r); } c.closePath(); c.fill();
+    c.strokeStyle = '#2a2150'; c.lineWidth = 5; c.stroke(); c.font = `800 ${W * .5}px "Baloo 2", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3d8fb5'; c.lineWidth = 8; c.strokeText('?', C, C + W * .04); c.fillText('?', C, C + W * .04); };
+  add(g, sticker('boxQ', .56, .56, burst, 160), 0, S * .5, S / 2 + .003).rotation.z = .1;
+  add(g, sticker('boxQ', .56, .56, burst, 160), -S / 2 - .003, S * .5, 0).rotation.y = -Math.PI / 2;
   const lid = new THREE.Group(); add(g, lid, 0, S, -S / 2);
   add(lid, box(S + .04, .07, S + .04, 0x3d8fb5, { surface: 'glossy' }, .03), 0, 0, S / 2);
   const crank = new THREE.Group(); add(g, crank, S / 2 + .02, S * .55, 0);
@@ -646,6 +722,9 @@ function ventilador() {
   for (let i = 0; i < 5; i++) { const b = add(blades, box(.2, .02, .42, 0x8fc8e8, { surface: 'glossy' }, .01), 0, 0, 0); b.rotation.y = i / 5 * TAU; b.position.set(Math.sin(i / 5 * TAU) * .22, 0, Math.cos(i / 5 * TAU) * .22); }
   for (let i = -4; i <= 4; i++) { add(g, box(.02, .02, S * .86, 0x9aa3ad, { surface: 'glossy' }, .008), i * .12, H + .01, 0); }
   const knob = add(g, cyl(.06, .05, 0x3d8fb5, { surface: 'glossy' }, .015, 16), S / 2 + .02, H * .5, .3); knob.rotation.z = Math.PI / 2;
+  // The speeds printed on the front (0 1 2 3, the 3 lit), and a grey line of dust on the edge (18 dic 2026).
+  add(g, sticker('fanFront', .7, .16, (c, Wp, Hp) => { c.font = '800 34px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    ['0', '1', '2', '3'].forEach((n, i) => { const x = Wp * (.14 + i * .24); c.fillStyle = i === 3 ? '#3d8fb5' : '#d7d2c6'; c.beginPath(); c.roundRect(x - 26, 8, 52, Hp - 16, 12); c.fill(); c.fillStyle = i === 3 ? '#ffffff' : '#7a7468'; c.fillText(n, x, Hp / 2 + 2); }); }, 320), 0, H * .5, S / 2 + .003);
   const ribbons = [-.35, 0, .35].map(x => { const r = add(g, new THREE.Mesh(new THREE.PlaneGeometry(.06, .5), flat([0xe8457a, 0xffd76a, 0x58b968][Math.round(x / .35) + 1], { side: THREE.DoubleSide })), x, H + .25, -.5); return r; });
   contact(g, S, S, false); compact(g, [blades, ...ribbons]); compact(blades);
   const wind = bits(g);

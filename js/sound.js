@@ -88,6 +88,12 @@ export const sfx = {
   crank() { [0, 2, 4, 7, 4, 2].forEach((n, i) => pluck(1046 * 2 ** (n / 12), i * .2, .04, .25)); },
   // A plastic bucket dragged a little on the floor: a short low scrape.
   scrape() { noise({ t: .14, gain: .07, f: 520, f1: 320, q: 3 }); },
+  // Old TV: the switch clicks, the tube whines up and a breath of snow; off: a falling blip.
+  tvOn() { noise({ t: .03, gain: .12, f: 2500, q: 2 }); tone({ f0: 5200, f1: 7400, t: .5, gain: .012, at: .05 }); noise({ t: .4, gain: .05, f: 3000, f1: 5000, q: .4, at: .28 }); },
+  tvOff() { noise({ t: .03, gain: .1, f: 2200, q: 2 }); tone({ f0: 1400, f1: 180, t: .25, gain: .03, at: .02 }); },
+  // Ice: a crisp crackle and two glassy clinks.
+  ice() { [0, .04, .09].forEach((a, i) => noise({ at: a, t: .03, gain: .07 - i * .015, f: 5200, q: 3 })); tone({ f0: 2600, t: .12, gain: .03, at: .02 }); tone({ f0: 3500, t: .09, gain: .02, at: .07 }); },
+  drip() { tone({ f0: 900, f1: 1700, t: .06, gain: .025 }); },
   splat() { noise({ t: .12, gain: .12, f: 900, f1: 300, q: 1.5 }); },
   toast() { tone({ type: 'square', f0: 300, f1: 200, t: .05, gain: .03 }); noise({ t: .05, gain: .1, f: 2500, q: 2, at: .02 }); },
 };

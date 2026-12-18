@@ -113,16 +113,26 @@ function mini(kind, ink) {
   thumb({ type: 'piece', kind }, ink, url => { if (now) src = url; else { const img = document.getElementById(id); if (img) img.src = url; } });
   now = false; return `<img id="${id}" alt=""${src ? ` src="${src}"` : ''}>`;
 }
+// Any picture drawn in ink (a far prize of Tu gato).
+function inkPic(spec) {
+  const id = 'm' + Math.random().toString(36).slice(2); let now = true, src = '';
+  thumb(spec, true, url => { if (now) src = url; else { const img = document.getElementById(id); if (img) img.src = url; } });
+  now = false; return `<img id="${id}" alt=""${src ? ` src="${src}"` : ''}>`;
+}
 // The chip on a near locked card: sparkle + record, rings + centres, or the piece.
-const wayTag = by => isPiece(by) ? `<i class="ctg way piece" title="${G.nameOf(by.piece)}">${mini(by.piece, false)}</i>` : `<i class="ctg way${isX(by) ? ' xp' : ''}"${isX(by) ? ' title="Récord Experto"' : ''}>${by.best !== undefined || isX(by) ? SPARK : RINGS}${fmt(amount(by))}</i>`;
+const SHORT = { globo: 'Globos', hielo: 'Hielo', almohada: 'Cojín' };
+const shortName = k => SHORT[k] || G.nameOf(k).split(' ')[0];
+const wayTag = by => isPiece(by) ? `<i class="ctg way" title="Cae en el centro de: ${G.nameOf(by.piece)}">${RINGS}${shortName(by.piece)}</i>` : `<i class="ctg way${isX(by) ? ' xp' : ''}"${isX(by) ? ' title="Récord Experto"' : ''}>${by.best !== undefined || isX(by) ? SPARK : RINGS}${fmt(amount(by))}</i>`;
 // A far one: a dashed place with its mark and what it needs; a piece one shows that piece in ink.
-const farSlot = by => isPiece(by)
-  ? `<div class="scard slot way" role="img" aria-label="Se gana con una pieza que no has visto">${`<span class="pic">${mini(by.piece, true)}</span>`}<b>Una pieza nueva</b></div>`
+// In Tu gato (spec given) the drawing is the prize itself, the cat in that colour or wearing that thing, never the
+// piece that gives it (18 dic 2026, Mau: «sale en la sección de cosas del gato, por eso está mal»).
+const farSlot = (by, spec) => isPiece(by)
+  ? `<div class="scard slot way" role="img" aria-label="Se gana con una pieza que no has visto">${`<span class="pic">${spec ? inkPic(spec) : mini(by.piece, true)}</span>`}<b>Una pieza nueva</b></div>`
   : isX(by) ? `<div class="scard slot way xp" role="img" aria-label="Se gana con ${fmt(amount(by))} de récord Experto"><span class="pic big">${SPARK}${fmt(amount(by))}</span><b>récord Experto</b></div>`
   : `<div class="scard slot way" role="img" aria-label="Se gana con ${fmt(amount(by))} ${by.best !== undefined ? 'de récord' : 'centros'}"><span class="pic big">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</span><b>${by.best !== undefined ? 'de récord' : 'centros'}</b></div>`;
 // What a locked one needs, in the detail and on Tu gato's sticker: the line, and a bar unless it's a piece.
 const needs = by => `<p class="sstat${isPiece(by) ? ' way' : ''}${isX(by) ? ' xp' : ''}">${isPiece(by) ? mini(by.piece, false) : ''}${howLine(by, G.P, G.nameOf)}</p>${isPiece(by) ? '' : (({ have, need }) => bar(have, need))(along(by, G.P))}`;
-const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS}, cayendo en el centro de una pieza o, en rojo, con tu récord Experto`;
+const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS}, cayendo en el centro de una pieza (${RINGS} y su nombre) o, en rojo, con tu récord Experto`;
 const poseEntries = () => Object.entries(POSES).map(([k, p]) => ['pose:' + k, p.by]);
 const poseNear = id => { const p = POSES[id]; return has('pose:' + id, p.by) || nearBy(p.by, firsts(poseEntries()).has('pose:' + id)); };
 // Only what can be opened: pieces you have seen, poses won or near.
@@ -253,11 +263,11 @@ function drawCat(body) {
   // shows its picture and can be tried on (Mau, 16 dic 2026: «bloquea los que le falte mucho con su número»).
   const firstC = firsts(COLORS.map(c => ['coat:' + c.id, c.by])), firstA = firsts(ACCS.map(a => ['acc:' + a.id, a.by]));
   const accCard = a => { const ok = has('acc:' + a.id, a.by), on = G.acc[a.slot] === a.id, tr = trying?.acc === a.id, nw = ok && isNew('acc:' + a.id);
-    if (!ok && !nearBy(a.by, firstA.has('acc:' + a.id))) return farSlot(a.by);
+    if (!ok && !nearBy(a.by, firstA.has('acc:' + a.id))) return farSlot(a.by, { type: 'head', coat: G.coat, acc: a.id });
     return `<button type="button" data-acc="${a.id}" class="scard ${ok ? 'won' : 'seen keep'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: G.coat, acc: a.id, lockAcc: !ok }, false)}<b>${a.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : wayTag(a.by)}</button>`; };
   const grid = gtab === 'color'
     ? `<div class="sgrid four">${COLORS.map(c => { const ok = has('coat:' + c.id, c.by), on = G.coat === c.id, tr = trying?.coat === c.id, nw = ok && isNew('coat:' + c.id);
-        if (!ok && !nearBy(c.by, firstC.has('coat:' + c.id))) return farSlot(c.by);
+        if (!ok && !nearBy(c.by, firstC.has('coat:' + c.id))) return farSlot(c.by, { type: 'head', coat: c.id, acc: null });
         return `<button type="button" data-coat="${c.id}" class="scard ${ok ? 'won' : 'seen'}${on ? ' on' : ''}${tr ? ' trying' : ''}" aria-pressed="${on}">${pic({ type: 'head', coat: c.id, acc: null }, false)}<b>${c.name}</b>${tr ? '<i class="ctg dash">Probando</i>' : ok ? (nw ? '<i class="ctg gold">Nuevo</i>' : '') : wayTag(c.by)}</button>`; }).join('')}</div>`
     : SLOTS.map(sl => `<section class="sslot" aria-label="${sl.name}"><h3>${sl.name}</h3><div class="sgrid four">${ACCS.filter(a => a.slot === sl.id).map(accCard).join('')}</div></section>`).join('');
   for (const c of COLORS) if (gtab === 'color' && has('coat:' + c.id, c.by)) G.markViewed('coat:' + c.id);
@@ -335,7 +345,7 @@ function pieceScene(kind, locked) {
   const build = () => { const p = LIVE[kind] ? LIVE[kind](env) : PROPS[kind](seeded(7)); p.tick?.(0); if (locked) p.g.traverse(m => { if (m.isMesh) m.material = silM; }); return p; };
   let p = build(); inner.add(p.g);
   const box = new THREE.Box3().setFromObject(p.g), size = box.getSize(new THREE.Vector3());
-  const top0 = (p.top ? p.top() : box.max.y) - (kind === 'almohada' ? .06 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .8;
+  const top0 = (p.top ? p.top() : p.h ?? box.max.y) - (kind === 'almohada' ? .06 : 0), foot = Math.max(size.x, size.z) * .5, sx = foot + .8;
   const topNow = () => (kind === 'globo' ? top0 : p.top ? p.top(0, 0) - (kind === 'almohada' ? .06 : 0) : top0);
   const cat = dressed(G.coat, G.acc); inner.add(cat.root);
   inner.position.x = -(sx - foot) / 2; // turn around the middle of the piece and the cat
@@ -371,12 +381,14 @@ function pieceScene(kind, locked) {
       if (react === 'sink') { sq = 1 - soft * Math.exp(-r * 3.5) * Math.cos(r * 9); }
       else if (react === 'bounce') { const b = Math.abs(Math.sin(r * Math.PI / .55)) * .5 * Math.exp(-r * 1.6); lift = r < 2.2 ? b : 0; sq = 1 - .12 * Math.exp(-r * 4) * Math.abs(Math.cos(r * Math.PI / .55)); if (lift > .02) Object.assign(T, airPose(.85)); }
       else if (react === 'slide') { const k = Math.min(1, r / .55); s.x = -.5 * (1 - (1 - k) ** 3); if (r < .8) Object.assign(T, { splay: 1.2, arms: -1, pitch: -.15, tailA: .6 }); }
-      else if (react === 'spin') { const a = -Math.PI * (1 - Math.exp(-r * 2.5)); p.g.rotation.y = a; cat.root.rotation.y = -Math.PI / 2 + a; z = landZ; s.x = Math.sin(a) * z; z = Math.cos(a) * z; }
+      else if (react === 'spin') { const a = -Math.PI * (kind === 'silla' ? 2 : 1) * (1 - Math.exp(-r * 2.5)); /* the chair goes all the way round: half a turn left its back between you and the cat */ p.g.rotation.y = a; cat.root.rotation.y = -Math.PI / 2 + a; z = landZ; s.x = Math.sin(a) * z; z = Math.cos(a) * z; }
       else if (react === 'rise') { p.g.position.y = .35 * smooth(r / 1.6); lift = p.g.position.y; }
       if (kind === 'libro' && p.closed && s.ph === 'idle') go('off');
       if (kind === 'fragil' && r > 2.2 && s.ph === 'idle') go('off');
       if (react === 'sink' || react === 'bounce') p.g.scale.y = sq;
       s.y = top * sq + lift;
+      // Pieces that carry the cat (the hammock swings, the robot vacuum goes round): it stands where their deck is now.
+      if (p.move && p.deck && !STILL[kind]) { const d = p.deck.getWorldPosition(new THREE.Vector3()); inner.worldToLocal(d); s.x += d.x - p.g.position.x; z += d.z - p.g.position.z; }
     }
     if (s.ph !== 'idle' && s.ph !== 'land' && react === 'spin') p.g.rotation.y = 0;
     cat.root.position.set(s.x, s.y, z); cat.update(dt, T);

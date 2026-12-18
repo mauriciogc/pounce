@@ -185,6 +185,86 @@ function cardboard(r, w, h, d, text) {
   return skinned(geo, tex, CARD, { surface: 'cardboard' });
 }
 
+// A folded blanket or towel on a sheet: a soft box rounded almost into a tube along the front (the fold), puffed
+// on top, the ends drooping a little; the weave on top and round the fold, the folded layers on the other sides.
+// Returns the geometry; geo.userData.lay() lays its UVs once the sheet is built (the rectangles need their place).
+const WEAVE = ['#e24b4b', '#f2a516', '#3d8fb5', '#4fae6a', '#9a6cc4', '#f28fb1', '#2f4858', '#fff4e0', '#e8845a', '#7cc6c0'];
+function folded(S, r, w, t, d, style) {
+  const geo = softBox(w, t, d, t * .46, 5, 4), wav = span(r, 0, 6);
+  deform(geo, (x, y, z) => { const u = y / t, ex = (2 * x / w) ** 2, ez = (2 * z / d) ** 2; return [0, (u * .03 * (1 - ex) * (1 - ez) - .022 * ex ** 3 + .006 * Math.sin(x * 5 + wav)) * (y > t * .2 ? 1 : .3), 0]; });
+  const base = style === 'towel' ? pick(r, ['#fffaf0', '#8ecae6', '#f28fb1', '#f2d16b', '#9fd8a8']) : pick(r, WEAVE), b2 = pick(r, WEAVE.filter(c => c !== base)), b3 = pick(r, WEAVE.filter(c => c !== base && c !== b2));
+  const topR = S.rect(w, d), sideR = S.rect(Math.max(w, d), t, 110), foldR = S.rect(w, t + .05);
+  const weave = (c, W, H) => {
+    c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1);
+    if (style === 'stripes') { const seq = Array.from({ length: 10 }, () => [pick(r, [b2, b3, '#fffaf0']), span(r, .015, .07)]); let x = .06; for (const [col, sw] of seq) { c.fillStyle = col; c.fillRect(x, -.05, sw, H + .1); x += sw + span(r, .04, .14); if (x > W) break; } }
+    else if (style === 'plaid') { c.globalAlpha = .5; c.fillStyle = b2; for (let x = 0; x < W; x += .22) c.fillRect(x, -.05, .09, H + .1); for (let y = 0; y < H; y += .22) c.fillRect(-.05, y, W + .1, .09); c.globalAlpha = .7; c.fillStyle = b3; for (let x = .15; x < W; x += .22) c.fillRect(x, -.05, .015, H + .1); for (let y = .15; y < H; y += .22) c.fillRect(-.05, y, W + .1, .015); c.globalAlpha = 1; }
+    else if (style === 'border') { c.strokeStyle = b2; c.lineWidth = .07; c.strokeRect(.1, .1, W - .2, H - .2); c.strokeStyle = '#fffaf0'; c.lineWidth = .015; c.strokeRect(.16, .16, W - .32, H - .32); }
+    else if (style === 'towel') { c.fillStyle = 'rgba(255,255,255,.16)'; for (let i = 0; i < 700; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .008, .008); c.fillStyle = 'rgba(40,30,60,.08)'; for (let i = 0; i < 500; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .006, .006);
+      for (const x of [.1, W - .2]) { c.fillStyle = '#fffaf0'; c.fillRect(x, -.05, .1, H + .1); c.fillStyle = b2; c.fillRect(x + .03, -.05, .04, H + .1); } }
+    else { c.strokeStyle = b2; c.lineWidth = .035; c.lineJoin = 'round'; for (let y = .05; y < H + .1; y += .16) { c.beginPath(); for (let x = -.05, k = 0; x < W + .1; x += .08, k++) c.lineTo(x, y + (k % 2) * .07); c.stroke(); } c.strokeStyle = b3; c.lineWidth = .012; for (let y = .13; y < H + .1; y += .16) { c.beginPath(); for (let x = -.05, k = 0; x < W + .1; x += .08, k++) c.lineTo(x, y + (k % 2) * .07); c.stroke(); } }
+    c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 160; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .012, .004); // the nap
+  };
+  S.on(topR, weave); S.on(foldR, weave);
+  // Folded layers: the blanket seen from its open sides, thin bands of its own colour, a darker line between them.
+  S.on(sideR, (c, W, H) => { c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1); const L = 4; for (let k = 1; k < L; k++) { const yy = H * k / L + span(r, -.006, .006); c.strokeStyle = 'rgba(30,20,50,.28)'; c.lineWidth = .008; c.beginPath(); c.moveTo(0, yy); for (let x = 0; x <= W; x += .1) c.lineTo(x, yy + Math.sin(x * 9 + k) * .004); c.stroke(); } c.fillStyle = b2; c.globalAlpha = .5; c.fillRect(-.05, H * .2, W + .1, .012); c.globalAlpha = 1; });
+  geo.userData.lay = () => boxUV(geo, [sideR, sideR, topR, sideR, foldR, sideR]);
+  return geo;
+}
+
+// Sounds the plain pieces make (the TV clicking on): the host plugs in its sfx.
+let hearProp = () => {};
+export const onPropSound = f => { hearProp = f; };
+// A soft round light, for what a screen throws on the floor. Shared, never freed.
+const glowTex = () => sharedTex('glow', () => canvasTex(64, 64, (c, W) => { const gr = c.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, W); }));
+// The tube's picture: 128 by 96, its own canvas. Off: dark glass with a pale reflection. Warming up: a dot, a
+// line that opens into a white flash, a breath of snow. Live: the bird channel (sky, sun, hills, a little bird
+// flapping across, clouds) with scan lines and «CH 4» for the first two seconds. Shutting down: it squeezes into a
+// line, then a dot that fades. Redrawn about 15 times a second, and only while something changes.
+function tvScreen() {
+  const W = 128, H = 96, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  let acc = 1, last = '', clock = 0;
+  const glassOff = () => {
+    const gr = c.createRadialGradient(W * .45, H * .4, 4, W / 2, H / 2, W * .7); gr.addColorStop(0, '#4c5d63'); gr.addColorStop(1, '#263036');
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(200,235,255,.14)'; c.beginPath(); c.ellipse(W * .3, H * .3, W * .22, H * .12, -.5, 0, 7); c.fill();
+  };
+  const show = T => {
+    const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#5ec4f0'); sky.addColorStop(1, '#bdeafc'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffd34d'; c.beginPath(); c.arc(W * .8, H * .24, 10 + Math.sin(T * 3) * .8, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.95)';
+    for (const [x0, y, s] of [[.1, .2, 1], [.55, .12, .8]]) { const x = ((x0 * W + T * 6 * s) % (W + 40)) - 20; for (const [dx, dy, r] of [[0, 0, 7], [8, -3, 8], [16, 0, 6]]) { c.beginPath(); c.arc(x + dx * s, y * H + dy * s, r * s, 0, 7); c.fill(); } }
+    c.fillStyle = '#5cb85c'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * .66); c.quadraticCurveTo(W * .3, H * .5, W * .62, H * .7); c.quadraticCurveTo(W * .85, H * .6, W, H * .68); c.lineTo(W, H); c.fill();
+    c.fillStyle = '#3f9a4a'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * .84); c.quadraticCurveTo(W * .5, H * .72, W, H * .86); c.lineTo(W, H); c.fill();
+    // The bird: a round body, a beak, and a wing that flaps; it crosses, bobbing, and comes round again.
+    const bx = ((T * 22) % (W + 40)) - 20, by = H * .45 + Math.sin(T * 4) * 5, f = Math.sin(T * 16);
+    c.fillStyle = '#e8574a'; c.beginPath(); c.ellipse(bx, by, 7, 5.5, 0, 0, 7); c.fill();
+    c.fillStyle = '#f2a516'; c.beginPath(); c.moveTo(bx + 6, by - 1); c.lineTo(bx + 11, by + 1); c.lineTo(bx + 6, by + 2); c.fill();
+    c.fillStyle = '#2a2150'; c.beginPath(); c.arc(bx + 3, by - 2, 1.2, 0, 7); c.fill();
+    c.fillStyle = '#c23d33'; c.beginPath(); c.moveTo(bx - 3, by); c.quadraticCurveTo(bx - 1, by - 9 * f, bx + 3, by); c.fill();
+    if (T < 2) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(4, 4, 34, 14); c.fillStyle = '#7ef0a6'; c.font = '700 12px monospace'; c.textBaseline = 'middle'; c.fillText('CH 4', 7, 12); }
+  };
+  const lines = (a = .12) => { c.fillStyle = `rgba(20,30,60,${a})`; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1); };
+  const snow = k => { const img = c.getImageData(0, 0, W, H), d = img.data; for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] += (v - d[i]) * k; d[i + 1] += (v - d[i + 1]) * k; d[i + 2] += (v - d[i + 2]) * k; } c.putImageData(img, 0, 0); };
+  return { tex, draw(st, t, dt) {
+    clock += dt;
+    if (st === 'off') { if (last !== 'off') { glassOff(); tex.needsUpdate = true; last = 'off'; } return; }
+    acc += dt; if (acc < 1 / 15) return; acc = 0; last = st;
+    if (st === 'up') {
+      if (t < .3) { // a dot that opens into a line, then the line opens into a white screen
+        glassOff(); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); const k = t / .3, lw = W * Math.min(1, k * 2), lh = Math.max(2, H * Math.max(0, k * 2 - 1));
+        c.fillStyle = '#eef8ff'; c.fillRect((W - lw) / 2, (H - lh) / 2, lw, lh);
+      } else { show(clock); snow(Math.max(0, 1 - (t - .3) / .45) * .9); lines(); }
+    } else if (st === 'live') { show(clock); lines(); }
+    else { // down: squeeze to a line, then a dot that fades
+      c.fillStyle = '#05070a'; c.fillRect(0, 0, W, H);
+      if (t < .2) { const k = 1 - t / .2; c.save(); c.translate(0, H / 2 * (1 - k)); c.scale(1, Math.max(.02, k)); show(clock); c.restore(); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(0, 0, W, H); }
+      else { const k = 1 - (t - .2) / .35; c.fillStyle = `rgba(240,250,255,${Math.max(0, k)})`; c.beginPath(); c.arc(W / 2, H / 2, 2 + 4 * k, 0, 7); c.fill(); }
+    }
+    tex.needsUpdate = true;
+  } };
+}
+
 export const PROPS = {
   // Moving box: any size from a shoebox to a big cube. One painted skin (js/skin.js) carries all of it: the flap
   // seam, packing tape with a lifted corner, the room written in marker (sometimes over an old one crossed out),
@@ -451,12 +531,23 @@ export const PROPS = {
   // Laundry basket with folded towels on top.
   canasta(r) {
     const g = new THREE.Group(), rr = span(r, .7, .85), h = span(r, .65, .85);
-    g.add(part(roundCyl(rr, h - .12, .1, 40, rr * 1.06), M(0xd9b98c, { surface: 'knit' })));
+    // Woven wicker (18 dic 2026): rows of reeds going in and out, the stakes showing between them.
+    const wick = sharedTex('wicker', () => { const t = canvasTex(256, 128, (c, W, H) => {
+      c.fillStyle = '#b98f5c'; c.fillRect(0, 0, W, H);
+      for (let y = 0, row = 0; y < H; y += 16, row++) for (let x = (row % 2) * 16; x < W + 16; x += 32) {
+        const gr = c.createLinearGradient(0, y, 0, y + 14); gr.addColorStop(0, '#e9cf9f'); gr.addColorStop(.5, '#d9b47c'); gr.addColorStop(1, '#a87d4c'); c.fillStyle = gr;
+        c.beginPath(); c.roundRect(x - 13, y + 1, 26, 13, 6); c.fill(); }
+      c.fillStyle = 'rgba(90,55,25,.35)'; for (let x = 0; x < W; x += 16) c.fillRect(x - 1, 0, 2, H);
+    }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 5); return t; });
+    g.add(part(latheUV(roundCyl(rr, h - .12, .1, 40, rr * 1.06)), M(0xffffff, { map: wick, surface: 'knit' }), { w: .012 }));
     const rim = new THREE.Mesh(new THREE.TorusGeometry(rr * 1.04, .05, 10, 44), M(0xc9a370, { surface: 'leather' })); rim.rotation.x = Math.PI / 2; rim.position.y = h - .13; g.add(rim);
     // The clothes are the soft part (not the basket): they sit in their own group, squashed from the bottom.
     const y0 = h - .16, clothes = new THREE.Group(); clothes.position.y = y0; g.add(clothes);
-    let y = y0; const cols = [0xffffff, 0x8ecae6, 0xf28fb1];
-    for (let i = 0; i < 3; i++) { const tw = part(roundBox(rr * 1.25 - i * .06, .1, rr * .95 - i * .04, .045), M(pick(r, cols), { surface: 'fabric' })); tw.position.y = y - y0; tw.rotation.y = span(r, -.2, .2); clothes.add(tw); y += .09; }
+    // Folded towels: terry with a woven band near each end, one sheet for the three.
+    let y = y0; const TS = new Sheet(110), tws = [];
+    for (let i = 0; i < 3; i++) { const c = folded(TS, r, rr * 1.25 - i * .06, .11, rr * .95 - i * .04, 'towel'); c.rotateY(span(r, -.2, .2)); c.translate(0, y - y0, 0); tws.push(c); y += .095; }
+    const ttex = TS.build(); for (const c of tws) c.userData.lay();
+    const towels = skinned(merge(tws.map(c => [c, new THREE.Matrix4()])), ttex, 0x8ecae6, { surface: 'fabric' }); tws.forEach(c => c.dispose()); towels.userData.ink.material.uniforms.w.value = .008; clothes.add(towels);
     // A sock hung over the rim on the right, so you see it side on; it swings when the cat lands.
     const sk = new THREE.Group(); const sa = 1.4; sk.position.set(Math.sin(sa) * rr * 1.02, h - .1, Math.cos(sa) * rr * 1.02); sk.rotation.y = sa; g.add(sk);
     // Flat like cloth (a round tube read as a cat's tail), striped, with its heel and toe in another colour.
@@ -815,19 +906,32 @@ Object.assign(PROPS, {
       c.fillStyle = '#7e3518'; c.fillRect(0, y - 22, W, 6); c.fillRect(0, y + 16, W, 6);
       c.strokeStyle = '#f6e3b4'; c.lineWidth = 7; c.beginPath(); for (let x = 0; x <= W; x += 4) c.lineTo(x, y + Math.sin(x / W * Math.PI * 24) * 9); c.stroke();
       c.fillStyle = '#f6e3b4'; for (let x = 10; x < W; x += W / 12) { c.beginPath(); c.arc(x, y - 34, 4, 0, 7); c.fill(); }
+      // Fired clay (18 dic 2026): blackened from the fire at the bottom, glaze runs from the rim, a few chips, a
+      // bean-broth drip that ran down once.
+      const so = c.createLinearGradient(0, H, 0, H * .62); so.addColorStop(0, 'rgba(40,20,15,.85)'); so.addColorStop(1, 'rgba(40,20,15,0)'); c.fillStyle = so; c.fillRect(0, H * .62, W, H * .38);
+      c.fillStyle = 'rgba(255,220,180,.13)'; for (let i = 0; i < 26; i++) { const x = span(r, 0, W), L = span(r, 14, 46); c.beginPath(); c.ellipse(x, H * .02 + L / 2, 3, L / 2, 0, 0, 7); c.fill(); }
+      c.fillStyle = '#e8b48a'; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(span(r, 0, W), span(r, H * .15, H * .55), span(r, 3, 6), span(r, 2, 4), span(r, 0, 3), 0, 7); c.fill(); }
+      const dx = span(r, 40, W - 40); c.fillStyle = 'rgba(70,35,20,.55)'; c.beginPath(); c.moveTo(dx - 5, 0); c.lineTo(dx + 5, 0); c.lineTo(dx + 3, 40); c.arc(dx, 44, 5, 0, Math.PI); c.closePath(); c.fill();
     });
+    const lidTex = sharedTex('ollaLid', () => canvasTex(128, 128, (c, W) => { c.fillStyle = '#bf6234'; c.fillRect(0, 0, W, W); c.strokeStyle = 'rgba(80,30,10,.35)'; c.lineWidth = 2; for (let k = 1; k < 6; k++) { c.beginPath(); c.moveTo(0, W * k / 6); c.lineTo(W, W * k / 6 + 2); c.stroke(); } c.fillStyle = 'rgba(255,225,190,.15)'; for (let i = 0; i < 30; i++) c.fillRect(Math.random() * W, Math.random() * W, 3, 2); }));
     g.add(part(new THREE.LatheGeometry(pts, 48), M(0xffffff, { map: tex })));
     for (const sgn of [-1, 1]) { const hd = part(new THREE.TorusGeometry(.1, .032, 8, 16, Math.PI), M(0x9a4422), { w: .01 }); hd.position.set(sgn * rad(.72) * .96, h * .72, 0); hd.rotation.z = -sgn * Math.PI / 2; g.add(hd); }
     const rl = rim * 1.04, lh = span(r, .12, .16), lp = [P2(rl * .9, -.02), P2(rl, 0)];
     for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI / 2; lp.push(P2(rl * Math.cos(a), lh * Math.sin(a))); }
     // The lid (with its knob) rattles when the cat lands on it.
     const lidG = new THREE.Group(); lidG.position.y = h + .04; g.add(lidG);
-    lidG.add(part(new THREE.LatheGeometry(lp, 44), M(0xbf6234)));
+    lidG.add(part(new THREE.LatheGeometry(lp, 44), M(0xffffff, { map: lidTex }), { w: .011 }));
     const knob = part(new THREE.SphereGeometry(.075, 16, 12), M(0x9a4422), { w: .008 }); knob.scale.y = .7; knob.position.y = lh + .03; lidG.add(knob);
     const J = jiggles(); J.add(lidG, { axis: 'x', amp: .02, w: 30, k: 5, hop: .006 }); J.add(lidG, { axis: 'z', amp: .015, w: 34, k: 5, delay: .03 });
+    // When the lid rattles a breath of steam escapes from under it (the beans are warm).
+    const steamM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }), sg = new THREE.SphereGeometry(1, 10, 8);
+    const steam = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2 + .4, m = new THREE.Mesh(sg, steamM); m.userData.a = a; m.visible = false; g.add(m); return m; });
+    let st = 9;
     contact(g, R * 1.35, R * 1.35, true);
     const ly = h + .04;
-    return { g, h: ly + lh, hit: { r: R * .98 }, moving: [lidG], jolt: () => J.jolt(), tick: dt => J.tick(dt), top: (x = 0, z = 0) => { const d = Math.hypot(x, z); return d < rl ? ly + lh * Math.sqrt(Math.max(0, 1 - (d / rl) ** 2)) : h * .9; } };
+    return { g, h: ly + lh, hit: { r: R * .98 }, moving: [lidG, ...steam], jolt: () => { J.jolt(); st = 0; }, tick: dt => { J.tick(dt);
+        if (st < 1.6) { st += dt; const u = st / 1.6; steamM.opacity = .42 * Math.sin(Math.min(1, u) * Math.PI);
+          for (const [i, m] of steam.entries()) { const v = Math.max(0, u - (i % 3) * .08); m.visible = u < 1; const a = m.userData.a + v * .8, rr = rl * (.98 + .2 * v); m.position.set(Math.cos(a) * rr, h + .05 + v * .38 + Math.sin(v * 9 + i) * .02, Math.sin(a) * rr); m.scale.set(.025 + .05 * v, .04 + .09 * v, .025 + .05 * v); } } }, top: (x = 0, z = 0) => { const d = Math.hypot(x, z); return d < rl ? ly + lh * Math.sqrt(Math.max(0, 1 - (d / rl) ** 2)) : h * .9; } };
   },
   // Microwave: door with a dark window, a green clock and a keypad.
   microondas(r) {
@@ -942,15 +1046,20 @@ Object.assign(PROPS, {
     const sw = w * .64, sh = hb * .72, sx = -w / 2 + .08 + (sw + .08) / 2, sy = hb * .52;
     const bez = part(new THREE.BoxGeometry(sw + .1, sh + .1, .04), M(0x2f2a30), { w: .006 }); bez.position.set(sx, sy, fz + .005); body.add(bez);
     const glassGeo = new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2); glassGeo.rotateX(Math.PI / 2);
-    // The screen is on: a dim picture with the channel number in the corner.
-    const scr = sharedTex('tvscreen', () => canvasTex(128, 128, (c, W) => { c.fillStyle = '#4d6680'; c.fillRect(0, 0, W, W); c.fillStyle = 'rgba(160,220,255,.12)'; for (let y = 0; y < W; y += 4) c.fillRect(0, y, W, 2); }));
-    const glass = new THREE.Mesh(glassGeo, M(0xffffff, { map: scr, surface: 'glossy' })); glass.scale.set(sw / 2, sh / 2, .07); glass.position.set(sx, sy, fz + .02);
+    { const P = glassGeo.attributes.position, U = glassGeo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, (P.getX(i) + 1) / 2, (P.getY(i) + 1) / 2); } // the picture laid flat on the bulge
+    // The screen is off until the cat steps on the TV (18 dic 2026, Mau: «pisa y se encienda»): a dot, a line that
+    // opens into a flash, a breath of snow, then the bird channel; it stays on while the cat is up there and shuts
+    // down into a line and a dot when it leaves. Its own small picture, redrawn only while it changes.
+    const scr = tvScreen(), glass = new THREE.Mesh(glassGeo, flat(0xffffff, { map: scr.tex })); glass.scale.set(sw / 2, sh / 2, .07); glass.position.set(sx, sy, fz + .02);
     // A superellipse would be truer, but a soft bulge inside a square bezel reads as a tube screen.
     body.add(glass);
-    const ch = decal(sharedTex('tvch', () => canvasTex(96, 48, (c, W, H) => { c.fillStyle = '#7ef0a6'; c.font = '700 30px monospace'; c.textBaseline = 'middle'; c.fillText('CH 4', 6, H / 2); })), .16, .08, V(sx + sw * .26, sy + sh * .32, fz + .02 + .05)); body.add(ch);
+    // The blue light it throws on the floor in front, only while it's on.
+    const spill = new THREE.Mesh(new THREE.CircleGeometry(.5, 32), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x9fdcff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    spill.scale.set(w * 1.3, .9, 1); spill.rotation.x = -Math.PI / 2; spill.position.set(sx, .006, fz + .5); spill.renderOrder = 1; g.add(spill);
     body.add(shine(.07, sh * .5, V(sx - sw * .22, sy + sh * .1, fz + .09), .4));
     const px = (sx + sw / 2 + .05 + w / 2 - .06) / 2;
-    for (const y of [hb * .72, hb * .52]) { const k = part(new THREE.CylinderGeometry(.075, .085, .06, 20), M(0x2f2a30, { surface: 'glossy' }), { w: .006 }); k.rotation.x = Math.PI / 2; k.position.set(px, y, fz + .03); body.add(k); }
+    const knobs = [hb * .72, hb * .52].map(y => { const k = new THREE.Group(); k.position.set(px, y, fz + .03); body.add(k); const c = part(new THREE.CylinderGeometry(.075, .085, .06, 20), M(0x2f2a30, { surface: 'glossy' }), { w: .006 }); c.rotation.x = Math.PI / 2; k.add(c);
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(.016, .06, .012), flat(0xe8e0d0)); tick.position.set(0, .03, .033); k.add(tick); return k; });
     body.add(new THREE.Mesh(merge([0, 1, 2, 3].map(i => [new THREE.BoxGeometry(.16, .018, .02), mat4(px, hb * .3 - i * .045, fz)])), M(darker(col, .55))));
     // Antenna at the back so the top stays free.
     const ant = merge([[new THREE.SphereGeometry(.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat4(0, 0, 0)],
@@ -970,7 +1079,22 @@ Object.assign(PROPS, {
     const doily = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), dm); doily.rotation.set(-Math.PI / 2, 0, span(r, 0, 1)); doily.position.set(-w * .08, h + .003, .05); doily.receiveShadow = true; g.add(doily);
     const J = jiggles(); J.add(a, { axis: 'z', amp: .12, w: 14, k: 2.4, delay: .02 });
     contact(g, w, d);
-    return { g, h, hit: { box: [w / 2, d / 2 - .05] }, moving: [a], jolt: () => J.jolt(), tick: dt => J.tick(dt) };
+    // on: 0 off, rising to 1 while it warms up; `away` counts the time since the cat left.
+    let st = 'off', t = 0, away = 0, knob = 0, knobV = 0;
+    const p = { g, h, hit: { box: [w / 2, d / 2 - .05] }, moving: [a, glass, knobs[0], spill], ridden: false,
+      jolt: () => { J.jolt(); if (st === 'off' || st === 'down') { st = 'up'; t = 0; knobV = 9; hearProp('tvOn'); } away = 0; },
+      tick: dt => {
+        J.tick(dt); t += dt;
+        if (p.ridden) away = 0; else if (st === 'up' || st === 'live') { away += dt; if (away > 2.2) { st = 'down'; t = 0; hearProp('tvOff'); knobV = -9; } }
+        if (st === 'up' && t > .75) { st = 'live'; t = .75; }
+        if (st === 'down' && t > .55) st = 'off';
+        knob += knobV * dt; knobV *= Math.exp(-dt * 8); knobs[0].rotation.z = Math.min(.9, Math.max(0, knob));
+        const lit = st === 'live' ? 1 : st === 'up' ? Math.min(1, t / .5) : st === 'down' ? Math.max(0, 1 - t / .3) : 0;
+        spill.material.opacity = .32 * lit * (.9 + .1 * Math.sin(t * 23));
+        scr.draw(st, t, dt);
+      } };
+    scr.draw('off', 0, 1);
+    return p;
   },
   // Stack of plastic party chairs: land on the top seat.
   sillas(r) {
@@ -1010,31 +1134,57 @@ Object.assign(PROPS, {
       const knot = part(new THREE.SphereGeometry(.03, 10, 8), M(new THREE.Color(cc).getHex(), { surface: 'fabric' }), { w: .004 }); tie.add(knot);
       tie.rotation.z = s * .08; J.add(tie, { axis: 'x', amp: .35, w: 8, k: 2.2, delay: s > 0 ? .05 : 0 });
     }
+    // A price sticker still on the top chair's back and a few scuffs from the party hall (18 dic 2026); the whole
+    // stack wobbles a little on its legs when the cat lands.
+    const price = sharedTex('chairPrice', () => canvasTex(96, 64, (c, W, H) => { c.fillStyle = '#ffd84d'; c.beginPath(); c.roundRect(2, 2, W - 4, H - 4, 10); c.fill(); c.strokeStyle = '#e09a1a'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#2b2430'; c.font = '800 30px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('$89', W / 2, H / 2 + 2); }));
+    const stk = decal(price, .15, .1, V(w * .34, .4, .037)); stk.rotation.z = .12; topCh.children[2].add(stk); // on the backrest's front, low (the cushion's ties hide nothing there)
+    const scuff = sharedTex('chairScuff', () => canvasTex(64, 64, (c, W) => { c.strokeStyle = 'rgba(60,50,60,.35)'; c.lineCap = 'round'; for (let i = 0; i < 7; i++) { c.lineWidth = 1 + Math.random() * 2; const x = Math.random() * W, y = Math.random() * W; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - .5) * 26, y + (Math.random() - .5) * 8); c.stroke(); } }));
+    for (let i = 0; i < n; i++) { const sc = decal(scuff, .3, .14, V(span(r, -.2, .2) * w, seatH - .062, d / 2 + .002)); stack.children[i].add(sc); }
+    J.add(stack, { axis: 'z', amp: .025, w: 16, k: 4, delay: .02 }); J.add(stack, { axis: 'x', amp: .018, w: 14, k: 4, delay: .05 });
     let sq = 9;
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) contact(g, .16, .16, true).position.set(x * (w / 2 - .04), .004, z * (d / 2 - .04) + .05);
-    return { g, h: (n - 1) * step + seatH + .1, hit: { box: [w / 2 - .02, d / 2 - .08] }, foot: [w / 2, d / 2], moving: [cushion],
+    return { g, h: (n - 1) * step + seatH + .1, hit: { box: [w / 2 - .02, d / 2 - .08] }, foot: [w / 2, d / 2], moving: [stack],
       jolt: () => { J.jolt(); sq = 0; },
       tick: dt => { J.tick(dt); if (sq > 2) return; sq += dt; cushion.scale.y = 1 - .35 * Math.exp(-sq * 5) * Math.cos(sq * 14); cushion.scale.x = cushion.scale.z = 1 + .05 * Math.exp(-sq * 5) * Math.cos(sq * 14); } };
   },
   // Folded blankets, striped like a sarape, some with fringe: wide and soft, the easy one.
+  // Painted (18 dic 2026, «pule en el orden que quieras»): same stack, sizes and stripes as before, now one soft
+  // box per blanket on one sheet for the stack: the nap, a stitched hem round the top, the fold's crease on the
+  // front, the folded layers on the other sides, a few pills. The care tag swings when the cat lands.
   cobijas(r) {
     const g = new THREE.Group(), n = 3 + Math.floor(r() * 3), pal = ['#e24b4b', '#f2a516', '#3d8fb5', '#4fae6a', '#9a6cc4', '#f28fb1', '#2f4858', '#fff4e0'];
-    let y = 0, top = [1.4, 1];
+    const S = new Sheet(120), list = [];
+    let y = 0, top = [1.4, 1], tagAt = null;
     for (let i = 0; i < n; i++) {
-      const w = span(r, 1.35, 1.6), d = span(r, .95, 1.1), t = span(r, .13, .18), b = t * .42, base = pick(r, pal);
-      const seq = []; for (let k = 0; k < 14; k++) seq.push([pick(r, pal), 3 + r() * 12, r() < .5]);
-      const tex = canvasTex(256, 16, (c, W, H) => { c.fillStyle = base; c.fillRect(0, 0, W, H); let x = 6; for (const [col, sw, on] of seq) { if (on) { c.fillStyle = col; c.fillRect(x, 0, sw, H); } x += sw + 6; if (x > W) break; } });
-      const bk = new THREE.Group(); bk.position.y = y; bk.rotation.y = span(r, -.09, .09); g.add(bk);
-      bk.add(part(roundBox(w, t, d, b), M(hex(base), { surface: 'fabric' })));
-      bk.add(skin(tex, w - 2 * b + .02, d - 2 * b + .02, V(0, t + .002, 0), 0, -Math.PI / 2));
-      bk.add(skin(tex, w - 2 * b + .02, t - 2 * b + .04, V(0, t / 2, d / 2 + .002)));
-      if (r() < .5) bk.add(new THREE.Mesh(merge(Array.from({ length: Math.floor((d - .2) / .055) }, (_, k) => [new THREE.CylinderGeometry(.011, .007, .1, 4), mat4(w / 2 + .012, t * .45 - .05, -d / 2 + .1 + k * .055, 0, 0, .12)])), M(hex(base))));
-      // The care tag of one blanket sticks out at the front.
-      if (i === 1) { const tg = new THREE.Mesh(roundBox(.07, .006, .1, .002), M(0xffffff, { surface: 'fabric' })); tg.position.set(span(r, -.3, .3) * w, t * .5, d / 2 + .02); tg.rotation.y = span(r, -.3, .3); bk.add(tg); const tl = new THREE.Mesh(new THREE.BoxGeometry(.04, .002, .05), M(0x8a8fa0)); tl.position.set(tg.position.x, t * .5 + .004, d / 2 + .03); tl.rotation.y = tg.rotation.y; bk.add(tl); }
+      const w = span(r, 1.35, 1.6), d = span(r, .95, 1.1), t = span(r, .13, .18), b = t * .42, base = pick(r, pal), rot = span(r, -.09, .09);
+      const seq = []; for (let k = 0; k < 14; k++) seq.push([pick(r, pal), (3 + r() * 12) / 256 * w, r() < .5]);
+      const geo = softBox(w, t, d, b, 4, 3);
+      deform(geo, (x, yy, z) => { const ex = (2 * x / w) ** 2, ez = (2 * z / d) ** 2; return [0, (yy / t) * .022 * (1 - ex) * (1 - ez), 0]; });
+      const topR = S.rect(w, d), front = S.rect(w, t, 160), side = S.rect(d, t, 90), back = S.rect(w, t, 90), bot = S.rect(.1, .1, 20, base);
+      const darkB = '#' + new THREE.Color(base).multiplyScalar(.62).getHexString(), lightB = '#' + new THREE.Color(base).lerp(new THREE.Color('#ffffff'), .35).getHexString();
+      const stripes = (c, W, H) => { c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1); let x = 6 / 256 * W; for (const [col, sw, on] of seq) { if (on) { c.fillStyle = col; c.fillRect(x, -.05, sw, H + .1); } x += sw + 6 / 256 * W; if (x > W) break; } };
+      const nap = (c, W, H, k = 120) => { c.fillStyle = 'rgba(255,255,255,.09)'; for (let q = 0; q < k; q++) c.fillRect(span(r, 0, W), span(r, 0, H), .014, .004); c.fillStyle = 'rgba(30,20,50,.07)'; for (let q = 0; q < k; q++) c.fillRect(span(r, 0, W), span(r, 0, H), .01, .004); };
+      S.on(topR, (c, W, H) => { stripes(c, W, H); nap(c, W, H, 260);
+        stitches(c, [[.09, .09], [W - .09, .09], [W - .09, H - .09], [.09, H - .09], [.09, .09]], .025, .02, .008, lightB);
+        for (let q = 0; q < 9; q++) { c.fillStyle = lightB; c.beginPath(); c.arc(span(r, .1, W - .1), span(r, .1, H - .1), .008, 0, 7); c.fill(); } });
+      S.on(front, (c, W, H) => { stripes(c, W, H); nap(c, W, H, 60); const gr = c.createLinearGradient(0, H * .3, 0, H * .7); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.5, 'rgba(30,15,50,.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, H * .3, W, H * .4); });
+      const layers = (c, W, H) => { c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1); nap(c, W, H, 40); c.strokeStyle = darkB; c.lineWidth = .008; for (let k = 1; k < 4; k++) { const yy = H * k / 4; c.beginPath(); c.moveTo(0, yy); for (let x = 0; x <= W; x += .08) c.lineTo(x, yy + Math.sin(x * 11 + k * 2) * .005); c.stroke(); } };
+      S.on(side, layers); S.on(back, layers);
+      geo.userData.lay = () => boxUV(geo, [side, side, topR, bot, front, back]);
+      geo.rotateY(rot); geo.translate(0, y, 0); list.push({ geo, base });
+      if (r() < .5) g.add(new THREE.Mesh(merge(Array.from({ length: Math.floor((d - .2) / .055) }, (_, k) => [new THREE.CylinderGeometry(.011, .007, .1, 4), mat4(w / 2 + .012, t * .45 - .05, -d / 2 + .1 + k * .055, 0, 0, .12)]).map(([gg, m]) => [gg, new THREE.Matrix4().makeTranslation(0, y, 0).multiply(new THREE.Matrix4().makeRotationY(rot)).multiply(m)])), M(hex(base))));
+      if (i === 1) tagAt = [span(r, -.3, .3) * w, y + t * .5, d / 2 + .02, rot];
       y += t - .006; top = [w, d];
     }
+    const tex = S.build(); for (const c of list) c.geo.userData.lay();
+    const body = skinned(merge(list.map(c => [c.geo, new THREE.Matrix4()])), tex, hex(list[0].base), { surface: 'fabric' }); list.forEach(c => c.geo.dispose());
+    body.userData.ink.material.uniforms.c.value.set(0x3a2a5a); body.userData.ink.material.uniforms.w.value = .01; g.add(body);
+    // The care tag of one blanket sticks out at the front, hinged at its top edge.
+    const tag = new THREE.Group(); tag.position.set(tagAt[0], tagAt[1], tagAt[2] - .02); tag.rotation.y = tagAt[3]; g.add(tag);
+    const tg = new THREE.Mesh(roundBox(.07, .006, .1, .002), M(0xffffff, { surface: 'fabric' })); tg.position.z = .05; tg.rotation.x = .9; tag.add(tg);
+    const J = jiggles(); J.add(tag, { axis: 'x', amp: .5, w: 10, k: 2.6, delay: .03 });
     contact(g, 1.5, 1.05);
-    return { g, h: y, hit: { box: [top[0] / 2, top[1] / 2] } };
+    return { g, h: y, hit: { box: [top[0] / 2, top[1] / 2] }, moving: [tag], jolt: () => J.jolt(), tick: dt => J.tick(dt) };
   },
   // Rolled rug lying down, a little flattened by its weight: a border at each end, fringe sticking out
   // and two rope ties with a knot. Land on the curved ridge.
@@ -1047,6 +1197,10 @@ Object.assign(PROPS, {
       for (const y of [10, H - 38]) { c.fillStyle = c2; c.fillRect(0, y, W, 28); c.fillStyle = b; c.fillRect(0, y + 10, W, 8); }
       c.fillStyle = b; for (let x = 0; x < W; x += 64) { c.beginPath(); c.moveTo(x + 32, 70); c.lineTo(x + 58, 128); c.lineTo(x + 32, 186); c.lineTo(x + 6, 128); c.closePath(); c.fill(); c.fillStyle = c2; c.beginPath(); c.arc(x + 32, 128, 9, 0, 7); c.fill(); c.fillStyle = b; }
       c.strokeStyle = b; c.lineWidth = 3; for (const y of [56, H - 56]) { c.beginPath(); for (let x = 0; x <= W; x += 8) c.lineTo(x, y + (x / 8 % 2 ? 5 : -5)); c.stroke(); }
+      // Woven: warp and weft a shade off, worn paler where it's been walked on, a bit of dust (18 dic 2026).
+      c.fillStyle = 'rgba(255,255,255,.07)'; for (let x = 0; x < W; x += 4) c.fillRect(x, 0, 1, H); c.fillStyle = 'rgba(0,0,0,.07)'; for (let y = 0; y < H; y += 4) c.fillRect(0, y, W, 1);
+      for (let i = 0; i < 5; i++) { const gr = c.createRadialGradient(0, 0, 0, 0, 0, 40); gr.addColorStop(0, 'rgba(255,245,225,.22)'); gr.addColorStop(1, 'rgba(255,245,225,0)'); c.save(); c.translate(span(r, 0, W), span(r, 60, H - 60)); c.scale(1.8, 1); c.fillStyle = gr; c.fillRect(-40, -40, 80, 80); c.restore(); }
+      c.fillStyle = 'rgba(90,70,50,.18)'; for (let i = 0; i < 90; i++) c.fillRect(span(r, 0, W), span(r, 0, H), 2, 2);
     });
     const end = canvasTex(256, 256, (c, W) => { c.fillStyle = a; c.fillRect(0, 0, W, W); c.strokeStyle = darkerHex(a); c.lineWidth = 6; c.beginPath(); for (let t = 0; t < 30; t += .05) { const rr = t * 4.1; c.lineTo(128 + Math.cos(t) * rr, 128 + Math.sin(t) * rr); } c.stroke(); c.fillStyle = darkerHex(a); c.beginPath(); c.arc(128, 128, 10, 0, 7); c.fill(); });
     const body = new THREE.Group(); body.position.y = ry; body.scale.set(1, ry / R, rz / R); g.add(body);
@@ -1055,26 +1209,38 @@ Object.assign(PROPS, {
     roll.rotation.z = Math.PI / 2; body.add(roll);
     // Fringe out of both ends, around the outer turn.
     const fr = []; for (const sx of [-1, 1]) for (let i = 0; i < 20; i++) { const t = i / 20 * Math.PI * 2; fr.push([new THREE.CylinderGeometry(.02, .013, .075, 5), mat4(sx * (L / 2 + .032), Math.cos(t) * R * .93, Math.sin(t) * R * .93, 0, 0, Math.PI / 2 + sx * .1)]); }
-    body.add(new THREE.Mesh(merge(fr), M(0xf6ecd2)));
+    // The fringe at each end is its own piece so it can flick when the cat lands.
+    const fringe = [-1, 1].map(sx => { const f = new THREE.Mesh(merge(fr.filter(([, m]) => Math.sign(new THREE.Vector3().setFromMatrixPosition(m).x) === sx).map(([gg, m]) => [gg, new THREE.Matrix4().makeTranslation(-sx * (L / 2), 0, 0).multiply(m)])), M(0xf6ecd2)); f.position.x = sx * L / 2; body.add(f); return f; });
     const rope = M(0xd9b98c);
     for (const f of [-.3, .3]) {
       const t = part(new THREE.TorusGeometry(R + .014, .028, 8, 44), rope, { w: .006 }); t.rotation.y = Math.PI / 2; t.position.x = f * L; body.add(t);
       const knot = merge([[new THREE.SphereGeometry(.05, 12, 8), mat4(f * L, R + .02, 0)], [new THREE.CylinderGeometry(.016, .012, .16, 6), mat4(f * L + .03, R - .02, .09, .9, 0, -.3)], [new THREE.CylinderGeometry(.016, .012, .13, 6), mat4(f * L - .03, R - .03, .08, 1.1, 0, .4)]]);
       const k = part(knot, rope, { w: .006 }); body.add(k);
     }
+    const J = jiggles(); fringe.forEach((f, i) => J.add(f, { axis: 'x', amp: .18, w: 13, k: 3, delay: i * .04 }));
     contact(g, L + .1, rz * 1.3);
-    return { g, h: 2 * ry, hit: { box: [L / 2, rz * .9] }, top: (x = 0, z = 0) => ry + ry * Math.sqrt(Math.max(0, 1 - (z / rz) ** 2)) };
+    return { g, h: 2 * ry, hit: { box: [L / 2, rz * .9] }, moving: fringe, jolt: () => J.jolt(), tick: dt => J.tick(dt), top: (x = 0, z = 0) => ry + ry * Math.sqrt(Math.max(0, 1 - (z / rz) ** 2)) };
   },
   // Plaid market bag, full and closed, handles hanging on the sides (Mau: no groceries on top).
   bolsa(r) {
     const g = new THREE.Group(), w = span(r, 1.0, 1.2), h = span(r, .7, .82), d = span(r, .7, .8);
     const [a, b, c2] = pick(r, [['#e24b4b', '#2f6f9f', '#fff4e0'], ['#3d8fb5', '#e24b4b', '#ffffff'], ['#4fae6a', '#f2a516', '#ffffff']]);
-    const tex = canvasTex(128, 128, (c, W) => { c.fillStyle = c2; c.fillRect(0, 0, W, W); c.globalAlpha = .75; c.fillStyle = a; c.fillRect(0, 0, W, W * .42); c.fillRect(0, 0, W * .42, W); c.globalAlpha = 1; c.fillStyle = b; c.fillRect(0, W * .66, W, 7); c.fillRect(W * .66, 0, 7, W); });
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3.2, 3.2);
-    g.add(part(roundBox(w, h, d, .08), M(0xffffff, { map: tex })));
+    // Woven plastic (18 dic 2026): the same check, with the flat strands of raffia crossing over and under.
+    const tex = sharedTex('bolsa' + a, () => { const t = canvasTex(128, 128, (c, W) => { c.fillStyle = c2; c.fillRect(0, 0, W, W); c.globalAlpha = .75; c.fillStyle = a; c.fillRect(0, 0, W, W * .42); c.fillRect(0, 0, W * .42, W); c.globalAlpha = 1; c.fillStyle = b; c.fillRect(0, W * .66, W, 7); c.fillRect(W * .66, 0, 7, W);
+      for (let y = 0; y < W; y += 4) for (let x = (y / 4 % 2) * 4; x < W; x += 8) { c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(x, y, 4, 3); c.fillStyle = 'rgba(0,0,0,.09)'; c.fillRect(x + 4, y, 4, 1); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3.2, 3.2); return t; });
+    // Full: the sides bulge, the top sags a little in the middle.
+    const bg = roundBox(w, h, d, .08), bp = bg.attributes.position;
+    for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i), u = y / h, mid = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI); bp.setXYZ(i, x * (1 + .05 * mid), y - (u > .9 ? .03 * (1 - (2 * x / w) ** 2) : 0), z * (1 + .07 * mid)); }
+    bg.computeVertexNormals(); g.add(part(bg, M(0xffffff, { map: tex })));
+    // The zipper along the top, its pull hanging at the front; the pull swings when the cat lands.
+    const zip = new THREE.Mesh(new THREE.BoxGeometry(.05, .012, d * .86), M(0x2f2a30)); zip.position.y = h - .028; g.add(zip);
+    const teeth = new THREE.Mesh(merge(Array.from({ length: Math.floor(d * .86 / .03) }, (_, k) => [new THREE.BoxGeometry(.03, .01, .012), mat4(0, h - .02, -d * .43 + k * .03)])), M(0xc9ccd4, { surface: 'glossy' })); g.add(teeth);
+    const pull = new THREE.Group(); pull.position.set(0, h - .02, d * .43); g.add(pull);
+    const tab = part(roundBox(.04, .012, .08, .005), M(0xc9ccd4, { surface: 'glossy' }), { w: .004 }); tab.position.set(0, -.04, .02); tab.rotation.x = 1.2; pull.add(tab);
     const hem = part(roundBox(w + .012, .06, d + .012, .03), M(hex(a)), { w: .006 }); hem.position.y = h - .11; g.add(hem);
     const J = jiggles(), moving = [];
-    for (const z of [-1, 1]) { const pv = new THREE.Group(); pv.position.set(0, h - .06, z * (d / 2 + .035)); g.add(pv); const hd = part(new THREE.TorusGeometry(.2, .03, 8, 20, Math.PI), M(hex(a)), { w: .006 }); hd.rotation.z = Math.PI; pv.add(hd); moving.push(pv); J.add(pv, { axis: 'x', amp: z * .3, w: 9, k: 2.5, delay: z > 0 ? .02 : .06 }); }
+    J.add(pull, { axis: 'x', amp: .6, w: 12, k: 2.4, delay: .02 }); moving.push(pull);
+    for (const z of [-1, 1]) { const pv = new THREE.Group(); pv.position.set(0, h - .06, z * (d / 2 + .035) * 1.07); g.add(pv); const hd = part(new THREE.TorusGeometry(.2, .03, 8, 20, Math.PI), M(hex(a)), { w: .006 }); hd.rotation.z = Math.PI; pv.add(hd); moving.push(pv); J.add(pv, { axis: 'x', amp: z * .3, w: 9, k: 2.5, delay: z > 0 ? .02 : .06 }); }
     contact(g, w, d);
     return { g, h, hit: { box: [w / 2, d / 2] }, moving, jolt: () => J.jolt(), tick: dt => J.tick(dt) };
   },
