@@ -299,7 +299,12 @@ const UP = V(0, 1, 0);
 function globo(env) {
   const g = new THREE.Group();
   const lift = new THREE.Group(); g.add(lift);
-  const w = 1.25, h = .55, HMAX = 2.3, wood = M(0xd9a066), dark = M(0xa8743f);
+  // Wood with its grain, knots and nail heads; a stencil on the front slats (18 dic 2026).
+  const grain = once('crateGrain', () => { const t = canvasTex(256, 256, (c, W) => { const r = seeded(21); c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, W);
+    c.strokeStyle = 'rgba(120,70,30,.28)'; c.lineWidth = 2; for (let y = 4; y < W; y += 9 + r() * 8) { c.beginPath(); for (let x = 0; x <= W; x += 16) c.lineTo(x, y + Math.sin(x * .03 + y) * 3); c.stroke(); }
+    c.fillStyle = 'rgba(110,60,25,.4)'; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(r() * W, r() * W, 9, 5, 0, 0, 7); c.fill(); }
+    c.fillStyle = '#6b6f78'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(r() * W, r() * W, 4, 0, 7); c.fill(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.2, 2.2); return t; });
+  const w = 1.25, h = .55, HMAX = 2.3, wood = M(0xffd9a6, { map: grain }), dark = M(0xc4925a, { map: grain });
   lift.add(part(roundBox(w, .06, w, .02), dark));
   for (let k = 0; k < 4; k++) {
     const side = new THREE.Group(); side.rotation.y = k * Math.PI / 2; lift.add(side);
@@ -307,6 +312,9 @@ function globo(env) {
   }
   for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const post = part(roundBox(.09, h, .09, .02), dark, { w: .006 }); post.position.set(px * (w / 2 - .045), 0, pz * (w / 2 - .045)); lift.add(post); }
   const floorIn = new THREE.Mesh(roundBox(w - .1, .04, w - .1, .01), M(0xc28d55)); floorIn.position.y = h - .2; lift.add(floorIn);
+  const sten = once('crateSten', () => canvasTex(256, 96, (c, W, H) => { c.fillStyle = 'rgba(45,35,60,.82)'; c.font = '800 46px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GLOBOS', W / 2 + 18, H / 2 + 3);
+    c.beginPath(); c.ellipse(30, 38, 15, 18, 0, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = c.fillStyle; c.beginPath(); c.moveTo(30, 56); c.quadraticCurveTo(36, 70, 28, 86); c.stroke(); }));
+  lift.add(decal(sten, .62, .23, V(0, .3, w / 2 + .003)));
   // Strings: thick, taut tubes from each corner post, leaning out so they never cross the cat.
   const strGeo = new THREE.CylinderGeometry(.014, .014, 1, 6); strGeo.translate(0, .5, 0);
   const strM = M(0xfdf6ea), balloons = [], cols = [0xe8445a, 0xf2c14e, 0x3d8fb5, 0x58b968];
@@ -463,7 +471,15 @@ function silla(env) {
   const piping = part(new THREE.TorusGeometry(.5, .022, 6, 4, Math.PI * 2), M(0x2a6f96), { line: false }); piping.rotation.set(Math.PI / 2, 0, Math.PI / 4); piping.scale.set(1.36, 1.3, 1); piping.position.y = .165; seat.add(piping);
   const post = part(roundBox(.12, .05, .4, .02), metal, { w: .006 }); post.position.set(0, .02, -.36); seat.add(post);
   const upright = part(roundBox(.12, .55, .06, .02), metal, { w: .006 }); upright.position.set(0, .05, -.55); seat.add(upright);
-  const back = part(roundBox(.92, .6, .15, .07), fabric); back.position.set(0, .45, -.58); back.rotation.x = -.08; seat.add(back);
+  // The backrest padded like the seat (18 dic 2026): three quilted rolls, a mesh weave, the same piping.
+  const bgeo = softBox(.92, .6, .15, .07, 6); deform(bgeo, (x, y, z) => z > 0 ? [0, 0, .025 * Math.max(0, 1 - (2 * x / .92) ** 2) * Math.abs(Math.sin(y / .6 * Math.PI * 3))] : null);
+  { const P = bgeo.attributes.position, uv = bgeo.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / .92 + .5, P.getY(i) / .6); uv.needsUpdate = true; }
+  const backTex = once('sillaBack', () => canvasTex(256, 192, (c, W, H) => {
+    c.fillStyle = '#4b9ccc'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(29,40,90,.12)'; for (let x = 0; x < W; x += 5) c.fillRect(x, 0, 2, H); for (let y = 0; y < H; y += 5) c.fillRect(0, y, W, 2);
+    c.strokeStyle = 'rgba(29,40,90,.35)'; c.lineWidth = 5; for (const k of [1, 2]) { c.beginPath(); c.moveTo(14, H * k / 3); c.lineTo(W - 14, H * k / 3); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 3; c.setLineDash([9, 7]); c.beginPath(); c.roundRect(14, 12, W - 28, H - 24, 26); c.stroke();
+    c.setLineDash([]); c.strokeStyle = '#2a6f96'; c.lineWidth = 8; c.beginPath(); c.roundRect(3, 3, W - 6, H - 6, 30); c.stroke(); }));
+  const back = part(bgeo, M(0xffffff, { map: backTex, surface: 'fabric' }), { w: .01 }); back.position.set(0, .45, -.58); back.rotation.x = -.08; seat.add(back);
   footprint(g, 1.35, 1.35, true, .26);
   compact(seat); compact(g, [seat]);
   const TOP = .64 + .31;
