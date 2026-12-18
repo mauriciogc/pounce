@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { look, CEL, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
-import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows } from './props.js';
+import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows, onPropSound } from './props.js';
 import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
@@ -119,7 +119,7 @@ const MAT = { lavadora: 'metal', bascula: 'metal', bote: 'metal', microondas: 'm
   puff: 'suave', canasta: 'suave', costal: 'suave', chiles: 'suave', cobijas: 'suave', tapete: 'suave', bolsa: 'suave', almohada: 'suave', silla: 'suave',
   maleta: 'plastico', tambo: 'plastico', llantas: 'plastico', rejas: 'plastico', garrafon: 'plastico', sillas: 'plastico', sandia: 'plastico',
   olla: 'loza', jardinera: 'loza', hielo: 'loza', gelatina: 'pastel' };
-onSound((name, arg) => sfx[name]?.(arg));
+onSound((name, arg) => sfx[name]?.(arg)); onPropSound(name => sfx[name]?.());
 // Living pieces (js/vivas.js) talk to the game through this env: effects, sounds, and whether the cat rides them.
 const RIDE = new Set(['idle', 'land', 'teeter', 'charge']);
 const runs = [], temps = new Set();

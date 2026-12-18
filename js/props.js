@@ -185,6 +185,86 @@ function cardboard(r, w, h, d, text) {
   return skinned(geo, tex, CARD, { surface: 'cardboard' });
 }
 
+// A folded blanket or towel on a sheet: a soft box rounded almost into a tube along the front (the fold), puffed
+// on top, the ends drooping a little; the weave on top and round the fold, the folded layers on the other sides.
+// Returns the geometry; geo.userData.lay() lays its UVs once the sheet is built (the rectangles need their place).
+const WEAVE = ['#e24b4b', '#f2a516', '#3d8fb5', '#4fae6a', '#9a6cc4', '#f28fb1', '#2f4858', '#fff4e0', '#e8845a', '#7cc6c0'];
+function folded(S, r, w, t, d, style) {
+  const geo = softBox(w, t, d, t * .46, 5, 4), wav = span(r, 0, 6);
+  deform(geo, (x, y, z) => { const u = y / t, ex = (2 * x / w) ** 2, ez = (2 * z / d) ** 2; return [0, (u * .03 * (1 - ex) * (1 - ez) - .022 * ex ** 3 + .006 * Math.sin(x * 5 + wav)) * (y > t * .2 ? 1 : .3), 0]; });
+  const base = style === 'towel' ? pick(r, ['#fffaf0', '#8ecae6', '#f28fb1', '#f2d16b', '#9fd8a8']) : pick(r, WEAVE), b2 = pick(r, WEAVE.filter(c => c !== base)), b3 = pick(r, WEAVE.filter(c => c !== base && c !== b2));
+  const topR = S.rect(w, d), sideR = S.rect(Math.max(w, d), t, 110), foldR = S.rect(w, t + .05);
+  const weave = (c, W, H) => {
+    c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1);
+    if (style === 'stripes') { const seq = Array.from({ length: 10 }, () => [pick(r, [b2, b3, '#fffaf0']), span(r, .015, .07)]); let x = .06; for (const [col, sw] of seq) { c.fillStyle = col; c.fillRect(x, -.05, sw, H + .1); x += sw + span(r, .04, .14); if (x > W) break; } }
+    else if (style === 'plaid') { c.globalAlpha = .5; c.fillStyle = b2; for (let x = 0; x < W; x += .22) c.fillRect(x, -.05, .09, H + .1); for (let y = 0; y < H; y += .22) c.fillRect(-.05, y, W + .1, .09); c.globalAlpha = .7; c.fillStyle = b3; for (let x = .15; x < W; x += .22) c.fillRect(x, -.05, .015, H + .1); for (let y = .15; y < H; y += .22) c.fillRect(-.05, y, W + .1, .015); c.globalAlpha = 1; }
+    else if (style === 'border') { c.strokeStyle = b2; c.lineWidth = .07; c.strokeRect(.1, .1, W - .2, H - .2); c.strokeStyle = '#fffaf0'; c.lineWidth = .015; c.strokeRect(.16, .16, W - .32, H - .32); }
+    else if (style === 'towel') { c.fillStyle = 'rgba(255,255,255,.16)'; for (let i = 0; i < 700; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .008, .008); c.fillStyle = 'rgba(40,30,60,.08)'; for (let i = 0; i < 500; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .006, .006);
+      for (const x of [.1, W - .2]) { c.fillStyle = '#fffaf0'; c.fillRect(x, -.05, .1, H + .1); c.fillStyle = b2; c.fillRect(x + .03, -.05, .04, H + .1); } }
+    else { c.strokeStyle = b2; c.lineWidth = .035; c.lineJoin = 'round'; for (let y = .05; y < H + .1; y += .16) { c.beginPath(); for (let x = -.05, k = 0; x < W + .1; x += .08, k++) c.lineTo(x, y + (k % 2) * .07); c.stroke(); } c.strokeStyle = b3; c.lineWidth = .012; for (let y = .13; y < H + .1; y += .16) { c.beginPath(); for (let x = -.05, k = 0; x < W + .1; x += .08, k++) c.lineTo(x, y + (k % 2) * .07); c.stroke(); } }
+    c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 160; i++) c.fillRect(span(r, 0, W), span(r, 0, H), .012, .004); // the nap
+  };
+  S.on(topR, weave); S.on(foldR, weave);
+  // Folded layers: the blanket seen from its open sides, thin bands of its own colour, a darker line between them.
+  S.on(sideR, (c, W, H) => { c.fillStyle = base; c.fillRect(-.05, -.05, W + .1, H + .1); const L = 4; for (let k = 1; k < L; k++) { const yy = H * k / L + span(r, -.006, .006); c.strokeStyle = 'rgba(30,20,50,.28)'; c.lineWidth = .008; c.beginPath(); c.moveTo(0, yy); for (let x = 0; x <= W; x += .1) c.lineTo(x, yy + Math.sin(x * 9 + k) * .004); c.stroke(); } c.fillStyle = b2; c.globalAlpha = .5; c.fillRect(-.05, H * .2, W + .1, .012); c.globalAlpha = 1; });
+  geo.userData.lay = () => boxUV(geo, [sideR, sideR, topR, sideR, foldR, sideR]);
+  return geo;
+}
+
+// Sounds the plain pieces make (the TV clicking on): the host plugs in its sfx.
+let hearProp = () => {};
+export const onPropSound = f => { hearProp = f; };
+// A soft round light, for what a screen throws on the floor. Shared, never freed.
+const glowTex = () => sharedTex('glow', () => canvasTex(64, 64, (c, W) => { const gr = c.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, W); }));
+// The tube's picture: 128 by 96, its own canvas. Off: dark glass with a pale reflection. Warming up: a dot, a
+// line that opens into a white flash, a breath of snow. Live: the bird channel (sky, sun, hills, a little bird
+// flapping across, clouds) with scan lines and «CH 4» for the first two seconds. Shutting down: it squeezes into a
+// line, then a dot that fades. Redrawn about 15 times a second, and only while something changes.
+function tvScreen() {
+  const W = 128, H = 96, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  let acc = 1, last = '', clock = 0;
+  const glassOff = () => {
+    const gr = c.createRadialGradient(W * .45, H * .4, 4, W / 2, H / 2, W * .7); gr.addColorStop(0, '#4c5d63'); gr.addColorStop(1, '#263036');
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(200,235,255,.14)'; c.beginPath(); c.ellipse(W * .3, H * .3, W * .22, H * .12, -.5, 0, 7); c.fill();
+  };
+  const show = T => {
+    const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#5ec4f0'); sky.addColorStop(1, '#bdeafc'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffd34d'; c.beginPath(); c.arc(W * .8, H * .24, 10 + Math.sin(T * 3) * .8, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.95)';
+    for (const [x0, y, s] of [[.1, .2, 1], [.55, .12, .8]]) { const x = ((x0 * W + T * 6 * s) % (W + 40)) - 20; for (const [dx, dy, r] of [[0, 0, 7], [8, -3, 8], [16, 0, 6]]) { c.beginPath(); c.arc(x + dx * s, y * H + dy * s, r * s, 0, 7); c.fill(); } }
+    c.fillStyle = '#5cb85c'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * .66); c.quadraticCurveTo(W * .3, H * .5, W * .62, H * .7); c.quadraticCurveTo(W * .85, H * .6, W, H * .68); c.lineTo(W, H); c.fill();
+    c.fillStyle = '#3f9a4a'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * .84); c.quadraticCurveTo(W * .5, H * .72, W, H * .86); c.lineTo(W, H); c.fill();
+    // The bird: a round body, a beak, and a wing that flaps; it crosses, bobbing, and comes round again.
+    const bx = ((T * 22) % (W + 40)) - 20, by = H * .45 + Math.sin(T * 4) * 5, f = Math.sin(T * 16);
+    c.fillStyle = '#e8574a'; c.beginPath(); c.ellipse(bx, by, 7, 5.5, 0, 0, 7); c.fill();
+    c.fillStyle = '#f2a516'; c.beginPath(); c.moveTo(bx + 6, by - 1); c.lineTo(bx + 11, by + 1); c.lineTo(bx + 6, by + 2); c.fill();
+    c.fillStyle = '#2a2150'; c.beginPath(); c.arc(bx + 3, by - 2, 1.2, 0, 7); c.fill();
+    c.fillStyle = '#c23d33'; c.beginPath(); c.moveTo(bx - 3, by); c.quadraticCurveTo(bx - 1, by - 9 * f, bx + 3, by); c.fill();
+    if (T < 2) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(4, 4, 34, 14); c.fillStyle = '#7ef0a6'; c.font = '700 12px monospace'; c.textBaseline = 'middle'; c.fillText('CH 4', 7, 12); }
+  };
+  const lines = (a = .12) => { c.fillStyle = `rgba(20,30,60,${a})`; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1); };
+  const snow = k => { const img = c.getImageData(0, 0, W, H), d = img.data; for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] += (v - d[i]) * k; d[i + 1] += (v - d[i + 1]) * k; d[i + 2] += (v - d[i + 2]) * k; } c.putImageData(img, 0, 0); };
+  return { tex, draw(st, t, dt) {
+    clock += dt;
+    if (st === 'off') { if (last !== 'off') { glassOff(); tex.needsUpdate = true; last = 'off'; } return; }
+    acc += dt; if (acc < 1 / 15) return; acc = 0; last = st;
+    if (st === 'up') {
+      if (t < .3) { // a dot that opens into a line, then the line opens into a white screen
+        glassOff(); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); const k = t / .3, lw = W * Math.min(1, k * 2), lh = Math.max(2, H * Math.max(0, k * 2 - 1));
+        c.fillStyle = '#eef8ff'; c.fillRect((W - lw) / 2, (H - lh) / 2, lw, lh);
+      } else { show(clock); snow(Math.max(0, 1 - (t - .3) / .45) * .9); lines(); }
+    } else if (st === 'live') { show(clock); lines(); }
+    else { // down: squeeze to a line, then a dot that fades
+      c.fillStyle = '#05070a'; c.fillRect(0, 0, W, H);
+      if (t < .2) { const k = 1 - t / .2; c.save(); c.translate(0, H / 2 * (1 - k)); c.scale(1, Math.max(.02, k)); show(clock); c.restore(); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(0, 0, W, H); }
+      else { const k = 1 - (t - .2) / .35; c.fillStyle = `rgba(240,250,255,${Math.max(0, k)})`; c.beginPath(); c.arc(W / 2, H / 2, 2 + 4 * k, 0, 7); c.fill(); }
+    }
+    tex.needsUpdate = true;
+  } };
+}
+
 export const PROPS = {
   // Moving box: any size from a shoebox to a big cube. One painted skin (js/skin.js) carries all of it: the flap
   // seam, packing tape with a lifted corner, the room written in marker (sometimes over an old one crossed out),
@@ -451,12 +531,23 @@ export const PROPS = {
   // Laundry basket with folded towels on top.
   canasta(r) {
     const g = new THREE.Group(), rr = span(r, .7, .85), h = span(r, .65, .85);
-    g.add(part(roundCyl(rr, h - .12, .1, 40, rr * 1.06), M(0xd9b98c, { surface: 'knit' })));
+    // Woven wicker (18 dic 2026): rows of reeds going in and out, the stakes showing between them.
+    const wick = sharedTex('wicker', () => { const t = canvasTex(256, 128, (c, W, H) => {
+      c.fillStyle = '#b98f5c'; c.fillRect(0, 0, W, H);
+      for (let y = 0, row = 0; y < H; y += 16, row++) for (let x = (row % 2) * 16; x < W + 16; x += 32) {
+        const gr = c.createLinearGradient(0, y, 0, y + 14); gr.addColorStop(0, '#e9cf9f'); gr.addColorStop(.5, '#d9b47c'); gr.addColorStop(1, '#a87d4c'); c.fillStyle = gr;
+        c.beginPath(); c.roundRect(x - 13, y + 1, 26, 13, 6); c.fill(); }
+      c.fillStyle = 'rgba(90,55,25,.35)'; for (let x = 0; x < W; x += 16) c.fillRect(x - 1, 0, 2, H);
+    }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 5); return t; });
+    g.add(part(latheUV(roundCyl(rr, h - .12, .1, 40, rr * 1.06)), M(0xffffff, { map: wick, surface: 'knit' }), { w: .012 }));
     const rim = new THREE.Mesh(new THREE.TorusGeometry(rr * 1.04, .05, 10, 44), M(0xc9a370, { surface: 'leather' })); rim.rotation.x = Math.PI / 2; rim.position.y = h - .13; g.add(rim);
     // The clothes are the soft part (not the basket): they sit in their own group, squashed from the bottom.
     const y0 = h - .16, clothes = new THREE.Group(); clothes.position.y = y0; g.add(clothes);
-    let y = y0; const cols = [0xffffff, 0x8ecae6, 0xf28fb1];
-    for (let i = 0; i < 3; i++) { const tw = part(roundBox(rr * 1.25 - i * .06, .1, rr * .95 - i * .04, .045), M(pick(r, cols), { surface: 'fabric' })); tw.position.y = y - y0; tw.rotation.y = span(r, -.2, .2); clothes.add(tw); y += .09; }
+    // Folded towels: terry with a woven band near each end, one sheet for the three.
+    let y = y0; const TS = new Sheet(110), tws = [];
+    for (let i = 0; i < 3; i++) { const c = folded(TS, r, rr * 1.25 - i * .06, .11, rr * .95 - i * .04, 'towel'); c.rotateY(span(r, -.2, .2)); c.translate(0, y - y0, 0); tws.push(c); y += .095; }
+    const ttex = TS.build(); for (const c of tws) c.userData.lay();
+    const towels = skinned(merge(tws.map(c => [c, new THREE.Matrix4()])), ttex, 0x8ecae6, { surface: 'fabric' }); tws.forEach(c => c.dispose()); towels.userData.ink.material.uniforms.w.value = .008; clothes.add(towels);
     // A sock hung over the rim on the right, so you see it side on; it swings when the cat lands.
     const sk = new THREE.Group(); const sa = 1.4; sk.position.set(Math.sin(sa) * rr * 1.02, h - .1, Math.cos(sa) * rr * 1.02); sk.rotation.y = sa; g.add(sk);
     // Flat like cloth (a round tube read as a cat's tail), striped, with its heel and toe in another colour.
@@ -942,15 +1033,20 @@ Object.assign(PROPS, {
     const sw = w * .64, sh = hb * .72, sx = -w / 2 + .08 + (sw + .08) / 2, sy = hb * .52;
     const bez = part(new THREE.BoxGeometry(sw + .1, sh + .1, .04), M(0x2f2a30), { w: .006 }); bez.position.set(sx, sy, fz + .005); body.add(bez);
     const glassGeo = new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2); glassGeo.rotateX(Math.PI / 2);
-    // The screen is on: a dim picture with the channel number in the corner.
-    const scr = sharedTex('tvscreen', () => canvasTex(128, 128, (c, W) => { c.fillStyle = '#4d6680'; c.fillRect(0, 0, W, W); c.fillStyle = 'rgba(160,220,255,.12)'; for (let y = 0; y < W; y += 4) c.fillRect(0, y, W, 2); }));
-    const glass = new THREE.Mesh(glassGeo, M(0xffffff, { map: scr, surface: 'glossy' })); glass.scale.set(sw / 2, sh / 2, .07); glass.position.set(sx, sy, fz + .02);
+    { const P = glassGeo.attributes.position, U = glassGeo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, (P.getX(i) + 1) / 2, (P.getY(i) + 1) / 2); } // the picture laid flat on the bulge
+    // The screen is off until the cat steps on the TV (18 dic 2026, Mau: «pisa y se encienda»): a dot, a line that
+    // opens into a flash, a breath of snow, then the bird channel; it stays on while the cat is up there and shuts
+    // down into a line and a dot when it leaves. Its own small picture, redrawn only while it changes.
+    const scr = tvScreen(), glass = new THREE.Mesh(glassGeo, flat(0xffffff, { map: scr.tex })); glass.scale.set(sw / 2, sh / 2, .07); glass.position.set(sx, sy, fz + .02);
     // A superellipse would be truer, but a soft bulge inside a square bezel reads as a tube screen.
     body.add(glass);
-    const ch = decal(sharedTex('tvch', () => canvasTex(96, 48, (c, W, H) => { c.fillStyle = '#7ef0a6'; c.font = '700 30px monospace'; c.textBaseline = 'middle'; c.fillText('CH 4', 6, H / 2); })), .16, .08, V(sx + sw * .26, sy + sh * .32, fz + .02 + .05)); body.add(ch);
+    // The blue light it throws on the floor in front, only while it's on.
+    const spill = new THREE.Mesh(new THREE.CircleGeometry(.5, 32), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x9fdcff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    spill.scale.set(w * 1.3, .9, 1); spill.rotation.x = -Math.PI / 2; spill.position.set(sx, .006, fz + .5); spill.renderOrder = 1; g.add(spill);
     body.add(shine(.07, sh * .5, V(sx - sw * .22, sy + sh * .1, fz + .09), .4));
     const px = (sx + sw / 2 + .05 + w / 2 - .06) / 2;
-    for (const y of [hb * .72, hb * .52]) { const k = part(new THREE.CylinderGeometry(.075, .085, .06, 20), M(0x2f2a30, { surface: 'glossy' }), { w: .006 }); k.rotation.x = Math.PI / 2; k.position.set(px, y, fz + .03); body.add(k); }
+    const knobs = [hb * .72, hb * .52].map(y => { const k = new THREE.Group(); k.position.set(px, y, fz + .03); body.add(k); const c = part(new THREE.CylinderGeometry(.075, .085, .06, 20), M(0x2f2a30, { surface: 'glossy' }), { w: .006 }); c.rotation.x = Math.PI / 2; k.add(c);
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(.016, .06, .012), flat(0xe8e0d0)); tick.position.set(0, .03, .033); k.add(tick); return k; });
     body.add(new THREE.Mesh(merge([0, 1, 2, 3].map(i => [new THREE.BoxGeometry(.16, .018, .02), mat4(px, hb * .3 - i * .045, fz)])), M(darker(col, .55))));
     // Antenna at the back so the top stays free.
     const ant = merge([[new THREE.SphereGeometry(.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat4(0, 0, 0)],
@@ -970,7 +1066,22 @@ Object.assign(PROPS, {
     const doily = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), dm); doily.rotation.set(-Math.PI / 2, 0, span(r, 0, 1)); doily.position.set(-w * .08, h + .003, .05); doily.receiveShadow = true; g.add(doily);
     const J = jiggles(); J.add(a, { axis: 'z', amp: .12, w: 14, k: 2.4, delay: .02 });
     contact(g, w, d);
-    return { g, h, hit: { box: [w / 2, d / 2 - .05] }, moving: [a], jolt: () => J.jolt(), tick: dt => J.tick(dt) };
+    // on: 0 off, rising to 1 while it warms up; `away` counts the time since the cat left.
+    let st = 'off', t = 0, away = 0, knob = 0, knobV = 0;
+    const p = { g, h, hit: { box: [w / 2, d / 2 - .05] }, moving: [a, glass, knobs[0], spill], ridden: false,
+      jolt: () => { J.jolt(); if (st === 'off' || st === 'down') { st = 'up'; t = 0; knobV = 9; hearProp('tvOn'); } away = 0; },
+      tick: dt => {
+        J.tick(dt); t += dt;
+        if (p.ridden) away = 0; else if (st === 'up' || st === 'live') { away += dt; if (away > 2.2) { st = 'down'; t = 0; hearProp('tvOff'); knobV = -9; } }
+        if (st === 'up' && t > .75) { st = 'live'; t = .75; }
+        if (st === 'down' && t > .55) st = 'off';
+        knob += knobV * dt; knobV *= Math.exp(-dt * 8); knobs[0].rotation.z = Math.min(.9, Math.max(0, knob));
+        const lit = st === 'live' ? 1 : st === 'up' ? Math.min(1, t / .5) : st === 'down' ? Math.max(0, 1 - t / .3) : 0;
+        spill.material.opacity = .32 * lit * (.9 + .1 * Math.sin(t * 23));
+        scr.draw(st, t, dt);
+      } };
+    scr.draw('off', 0, 1);
+    return p;
   },
   // Stack of plastic party chairs: land on the top seat.
   sillas(r) {

@@ -176,7 +176,8 @@ body { font: 16px/1.3 'Baloo 2', system-ui, sans-serif; color: #fff; -webkit-tap
 .screen .sbody.fill .stage { flex: 1; min-height: 0; }
 .screen.gato .sbody.fill { padding-bottom: 0; }
 .screen.gato .sbody.fill .stage { flex: none; height: min(44vh, 390px); }
-.screen .sscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -6px -14px 0; padding: 0 14px calc(env(safe-area-inset-bottom) + 18px); }
+/* What scrolls under the tabs fades out instead of being cut mid-line (18 dic 2026, Mau's screenshots). */
+.screen .sscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -6px -14px 0; padding: 6px 14px calc(env(safe-area-inset-bottom) + 18px); -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
 .screen .stabs { display: flex; gap: 8px; }
 .screen .stabs button { flex: 1; min-height: 44px; border: 3px solid var(--ink); border-radius: 15px; background: #fff; font-weight: 800; font-size: 18px; line-height: 1; box-shadow: 0 4px 0 var(--ink); }
 .screen .stabs button small { font-size: 14px; opacity: .7; margin-left: 4px; }

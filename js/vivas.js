@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { M, flat, part, canvasTex } from './look.js';
 import { seeded, roundBox, roundCyl, merge, compact, PROPS, NAMES, HOME_TIERS } from './props.js';
 import { NUEVAS } from './nuevas.js';
-import { softBox, deform } from './skin.js';
+import { softBox, deform, Sheet, boxUV, skinned, marker, print, scuffs } from './skin.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -28,41 +28,105 @@ const footprint = (g, w, d, round = false, o = .34) => { const m = new THREE.Mes
 
 /* ---------- Fragile box: the tape peels off and the flaps spring open ---------- */
 const CARD = 0xd9a066, TAPE = 0xf3dfae;
-const stampTex = (text, col) => canvasTex(256, 128, (c, w, h) => {
-  c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.roundRect(14, 22, w - 28, h - 44, 12); c.stroke();
-  c.fillStyle = col; c.font = `800 ${h * .36}px "Baloo 2", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 3);
-});
-// Our own "handle with care" mark: a cup with a little heart.
-const cupTex = col => canvasTex(128, 128, (c) => {
-  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 8; c.lineJoin = 'round'; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(30, 30); c.lineTo(86, 30); c.lineTo(80, 92); c.quadraticCurveTo(58, 102, 36, 92); c.closePath(); c.stroke();
-  c.beginPath(); c.arc(94, 58, 13, -1.3, 1.3); c.stroke();
-  c.beginPath(); c.moveTo(58, 74); c.bezierCurveTo(40, 60, 46, 46, 58, 54); c.bezierCurveTo(70, 46, 76, 60, 58, 74); c.fill();
-});
+// Fragile tape: cream with red edges and «FRÁGIL» with a broken glass all along. Shared, never freed.
+const fragileTape = () => once('fragileTape', () => { const t = canvasTex(64, 256, (c, W, H) => {
+  c.fillStyle = '#f8f0dc'; c.fillRect(0, 0, W, H); c.fillStyle = '#d9483b'; c.fillRect(0, 0, W, 5); c.fillRect(0, W - 5, W, 5); c.fillRect(0, 0, 4, H); c.fillRect(W - 4, 0, 4, H);
+  for (let k = 0; k < 2; k++) {
+    c.save(); c.translate(W / 2, H * (k + .5) / 2); c.rotate(-Math.PI / 2); c.fillStyle = '#d9483b'; c.font = '800 24px "Baloo 2", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('FRÁGIL', -10, 1); c.strokeStyle = '#d9483b'; c.lineWidth = 3; c.lineJoin = 'round'; // a glass with a crack
+    c.beginPath(); c.moveTo(44, -12); c.lineTo(58, -12); c.lineTo(55, 2); c.lineTo(47, 2); c.closePath(); c.moveTo(51, 2); c.lineTo(51, 11); c.moveTo(45, 12); c.lineTo(57, 12); c.moveTo(49, -12); c.lineTo(52, -6); c.lineTo(49, -2); c.stroke();
+    c.restore();
+  }
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(12, 0, 7, H);
+}); t.wrapT = THREE.RepeatWrapping; return t; });
+// Crumpled newspaper: grey columns of print on off-white.
+const newsprint = () => once('news', () => canvasTex(128, 128, (c, W) => { const r = seeded(9); c.fillStyle = '#efe9dc'; c.fillRect(0, 0, W, W); c.fillStyle = 'rgba(60,55,60,.45)'; for (let col = 0; col < 3; col++) for (let y = 6; y < W - 4; y += 5) c.fillRect(6 + col * 41, y, 34 * (.6 + r() * .4), 2); c.fillStyle = 'rgba(40,35,45,.7)'; c.fillRect(6, 4, 70, 7); }));
+// A mug with a heart, the one the stamp promises.
+const mugTex = () => once('mug', () => canvasTex(128, 64, (c, W, H) => { c.fillStyle = '#fffaf2'; c.fillRect(0, 0, W, H); c.fillStyle = '#e8574a'; c.fillRect(0, 4, W, 4); const x = W * .25, y = H * .55; c.beginPath(); c.moveTo(x, y + 12); c.bezierCurveTo(x - 16, y, x - 10, y - 12, x, y - 5); c.bezierCurveTo(x + 10, y - 12, x + 16, y, x, y + 12); c.fill(); }));
+// A crumpled ball: an icosahedron pushed in and out by its own direction (so the shared corners move together and
+// it stays closed), drawn flat-faceted like real crumpled paper.
+function crumpled(rad, seed) {
+  const g = new THREE.IcosahedronGeometry(rad, 1), P = g.attributes.position, v = V(), r = seeded(seed), f = [r() * 9, r() * 9, r() * 9];
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).normalize(); const k = 1 + .22 * Math.sin(v.x * 7 + f[0]) * Math.sin(v.y * 6 + f[1]) + .12 * Math.sin(v.z * 9 + f[2]); P.setXYZ(i, v.x * rad * k, v.y * rad * k * .85, v.z * rad * k); }
+  g.computeVertexNormals(); return g;
+}
+// Fragile box (18 dic 2026, Mau: «pulir caja que se desenrolla»): the same painted cardboard as the moving box
+// (one sheet for the body and its four flaps), red «FRÁGIL» stamps, cups with a heart, «TRASTES» in marker, and a
+// printed fragile tape that really peels: its sticky back shows as it lifts, the glue it leaves on the flaps can be
+// seen when it's gone. Inside: the dark cardboard, crumpled newspaper and the mug with the heart, which pop out.
 function fragil(env) {
-  const g = new THREE.Group();
-  const w = 1.45, d = 1.3, h = .92, card = M(CARD, { surface: 'cardboard' });
-  g.add(part(roundBox(w, h, d, .05), card));
-  const inside = new THREE.Mesh(new THREE.PlaneGeometry(w - .1, d - .1), M(0x6e4526)); inside.rotation.x = -Math.PI / 2; inside.position.y = h + .002; g.add(inside);
-  // Crumpled packing paper, hidden until the box opens.
-  const crumple = [];
-  for (let i = 0; i < 6; i++) { const r = seeded(50 + i); crumple.push([new THREE.IcosahedronGeometry(.16 + r() * .06, 0), new THREE.Matrix4().compose(V((r() - .5) * (w - .45), 0, (r() - .5) * (d - .45)), new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 3, r() * 3, r() * 3)), V(1, 1, 1))]); }
-  const paperM = part(merge(crumple), M(0xf7f0e2, { surface: 'paper' }), { w: .006 }); paperM.position.y = h - .03; paperM.scale.setScalar(.001); g.add(paperM);
-  const paper = [paperM];
+  const g = new THREE.Group(), r = seeded(77);
+  const w = 1.45, d = 1.3, h = .92, red = '#d9483b', ink = '#2b2430', base = '#d9a066';
+  const body = softBox(w, h, d, .05, 4, 3);
+  deform(body, (x, y, z) => { const u = y / h, ex = (2 * x / w) ** 2, ez = (2 * z / d) ** 2, mid = 1 - (2 * u - 1) ** 2; return [Math.sign(x) * .02 * mid * (1 - ez) * ex ** 3, 0, Math.sign(z) * .016 * mid * (1 - ex) * ez ** 3]; });
+  const S = new Sheet(170);
+  const fx = S.rect(d, h, 170, base), bx = S.rect(d, h, 100, base), inside = S.rect(w, d, 90, '#6e4526'), bot = S.rect(.1, .1, 30, base), fz = S.rect(w, h, 170, base), bz = S.rect(w, h, 100, base);
+  const fiw = w / 2 - .012, fid = d - .02, iw = w - .05, idp = d / 2 - .015;
+  const oTop = [1, -1].map(() => S.rect(fiw, fid, 150, base)), iTop = S.rect(iw, idp, 70, base), under = S.rect(.6, .6, 60, '#c99560'), edge = S.rect(.1, .1, 30, '#e8c08a');
+  const R = (a, b) => a + r() * (b - a);
+  const worn = (c, W, H) => {
+    c.save(); c.strokeStyle = 'rgba(255,236,200,.35)'; c.lineWidth = .022; c.strokeRect(.011, .011, W - .022, H - .022);
+    c.strokeStyle = 'rgba(110,60,25,.15)'; c.lineWidth = .01; c.strokeRect(.04, .04, W - .08, H - .08);
+    c.strokeStyle = 'rgba(150,95,45,.12)'; c.lineWidth = .006; for (let i = 0; i < 7; i++) { const x = R(.05, W - .05); c.beginPath(); c.moveTo(x, R(0, H * .3)); c.lineTo(x + R(-.02, .02), R(H * .5, H)); c.stroke(); }
+    c.restore(); scuffs(c, r, W, H, 6);
+  };
+  const stamp = (c, text, x, y, sw, tilt = -.05) => {
+    const sh = sw * .42; c.save(); c.translate(x, y); c.rotate(tilt); c.globalAlpha = .9; c.strokeStyle = red; c.lineWidth = sw * .03;
+    c.beginPath(); c.roundRect(-sw / 2, -sh / 2, sw, sh, sh * .15); c.stroke(); print(c, text, 0, sh * .02, sh * .5, { col: red });
+    c.fillStyle = base; for (let i = 0; i < 18; i++) { c.beginPath(); c.arc((r() - .5) * sw * .9, (r() - .5) * sh * .8, .003 + r() * .008, 0, 7); c.fill(); } c.restore();
+  };
+  const cup = (c, x, y, s) => { // a stemmed glass with a heart: handle with care
+    c.save(); c.translate(x, y); c.scale(s, s); c.strokeStyle = red; c.fillStyle = red; c.lineWidth = .08; c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-.4, -.6); c.lineTo(.4, -.6); c.quadraticCurveTo(.42, 0, 0, .08); c.quadraticCurveTo(-.42, 0, -.4, -.6); c.stroke();
+    c.beginPath(); c.moveTo(0, .08); c.lineTo(0, .5); c.moveTo(-.25, .52); c.lineTo(.25, .52); c.stroke();
+    c.beginPath(); c.moveTo(0, -.12); c.bezierCurveTo(-.24, -.26, -.16, -.46, 0, -.36); c.bezierCurveTo(.16, -.46, .24, -.26, 0, -.12); c.fill(); c.restore();
+  };
+  for (const f of [fx, bx, fz, bz, ...oTop, iTop]) S.on(f, worn);
+  S.on(fz, (c, W, H) => { stamp(c, 'FRÁGIL', W * .5, H * .34, W * .52, -.04); cup(c, W * .17, H * .72, .16); cup(c, W * .83, H * .72, .16);
+    marker(c, r, 'TRASTES', W * .5, H * .7, .13, { tilt: .03 }); marker(c, r, '¡ojo: copas!', W * .5, H * .86, .07, { weight: 600, tilt: -.04, alpha: .8 }); });
+  S.on(fx, (c, W, H) => { stamp(c, 'FRÁGIL', W * .5, H * .4, W * .6, .04); c.fillStyle = '#3c8a4f'; for (const x of [W * .4, W * .6]) { c.beginPath(); c.moveTo(x, H * .62); c.lineTo(x + .05, H * .7); c.lineTo(x + .018, H * .7); c.lineTo(x + .018, H * .79); c.lineTo(x - .018, H * .79); c.lineTo(x - .018, H * .7); c.lineTo(x - .05, H * .7); c.closePath(); c.fill(); }
+    print(c, 'ESTE LADO ARRIBA', W * .5, H * .86, .045, { col: '#3c8a4f' }); });
+  S.on(bx, (c, W, H) => cup(c, W * .5, H * .45, .22));
+  S.on(bz, (c, W, H) => { stamp(c, 'FRÁGIL', W * .5, H * .4, W * .44, .05); marker(c, r, '2/3', W * .2, H * .78, .09, { alpha: .7 }); });
+  // Inside: the far walls lighter, the floor dark, the cut edge of the cardboard a pale line round it.
+  S.on(inside, (c, W, H) => { const gr = c.createRadialGradient(W / 2, H / 2, .05, W / 2, H / 2, W * .65); gr.addColorStop(0, '#4a2a14'); gr.addColorStop(1, '#8a5a30'); c.fillStyle = gr; c.fillRect(0, 0, W, H); c.strokeStyle = '#e8c08a'; c.lineWidth = .03; c.strokeRect(.015, .015, W - .03, H - .03); });
+  // The outer flaps make the top: a red stamp on one, the glass on the other, the seam shadow, and the glue the
+  // tape leaves behind (a glossy strip with a few bits of torn paper).
+  oTop.forEach((f, i) => S.on(f, (c, W, H) => {
+    const seamX = i ? W : 0, dir = i ? -1 : 1; // which side of this flap meets the other one
+    c.fillStyle = 'rgba(255,245,215,.28)'; c.fillRect(i ? W - .15 : 0, 0, .15, H);
+    c.fillStyle = 'rgba(120,80,40,.18)'; for (let k = 0; k < 6; k++) c.fillRect(seamX + dir * R(.01, .13) - .01, R(.05, H - .05), .02, .012);
+    const gr = c.createLinearGradient(seamX, 0, seamX + dir * .06, 0); gr.addColorStop(0, 'rgba(90,50,20,.3)'); gr.addColorStop(1, 'rgba(90,50,20,0)'); c.fillStyle = gr; c.fillRect(i ? W - .06 : 0, 0, .06, H);
+    if (i) cup(c, W * .45, H * .5, .2); else { c.save(); c.translate(W * .5, H * .5); c.rotate(Math.PI / 2); stamp(c, 'FRÁGIL', 0, 0, H * .5, .03); c.restore(); }
+  }));
+  S.on(under, (c, W, H) => { c.strokeStyle = 'rgba(110,60,25,.18)'; c.lineWidth = .008; for (let x = .02; x < W; x += .035) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } });
+  const tex = S.build(); boxUV(body, [fx, bx, inside, bot, fz, bz]);
+  g.add(skinned(body, tex, CARD, { surface: 'cardboard' }));
+  const flapM = M(0xffffff, { map: tex, surface: 'cardboard' }), flapGeo = (fw, fd, top) => boxUV(softBox(fw, .02, fd, .008, 1, 2), [edge, edge, top, under, edge, edge]);
+  const flap = (geo) => { const m = part(geo, flapM, { w: .006 }); m.userData.ink.material.uniforms.c.value.set(CARD).multiplyScalar(.3).lerp(new THREE.Color(0x1d1238), .4); return m; };
+  // Crumpled paper and the mug, hidden until the box opens.
+  const crumple = []; for (let i = 0; i < 7; i++) { const q = seeded(50 + i); crumple.push([crumpled(.15 + q() * .06, 60 + i), new THREE.Matrix4().compose(V((q() - .5) * (w - .45), 0, (q() - .5) * (d - .45)), new THREE.Quaternion().setFromEuler(new THREE.Euler(q() * 3, q() * 3, q() * 3)), V(1, 1, 1))]); }
+  const paperM = part(merge(crumple), M(0xffffff, { map: newsprint(), surface: 'paper' }), { w: .006 }); paperM.position.y = h - .03; paperM.scale.setScalar(.001); g.add(paperM);
+  const mug = new THREE.Group(); mug.add(part(new THREE.CylinderGeometry(.12, .11, .22, 24, 1, true).translate(0, .11, 0), M(0xffffff, { map: mugTex(), surface: 'enamel', side: THREE.DoubleSide }), { w: .006 }));
+  const mugIn = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), M(0x5a3a2a)); mugIn.rotation.x = -Math.PI / 2; mugIn.position.y = .17; mug.add(mugIn);
+  const handle = part(new THREE.TorusGeometry(.06, .018, 8, 16, Math.PI * 1.2), M(0xfffaf2, { surface: 'enamel' }), { w: .005 }); handle.rotation.z = -Math.PI * .6; handle.position.set(.12, .11, 0); mug.add(handle);
+  mug.position.set(.18, h - .2, -.05); mug.rotation.set(.25, .6, -.2); mug.scale.setScalar(.001); g.add(mug);
+  const paper = [paperM, mug];
   // Inner flaps (front/back) under the outer ones (left/right), all hinged at the rim.
-  const inner = [1, -1].map(s => { const hg = new THREE.Group(); hg.position.set(0, h + .002, s * d / 2); const f = part(roundBox(w - .05, .02, d / 2 - .015, .008), card, { w: .006 }); f.position.z = -s * (d / 4); hg.add(f); g.add(hg); return { hg, s }; });
-  const outer = [1, -1].map(s => { const hg = new THREE.Group(); hg.position.set(s * w / 2, h + .022, 0); const f = part(roundBox(w / 2 - .012, .02, d - .02, .008), card, { w: .006 }); f.position.x = -s * (w / 4); hg.add(f); g.add(hg); return { hg, s }; });
-  g.add(decal(once('fragil', () => stampTex('FRÁGIL', '#d9483b')), .8, .4, V(w / 2 + .004, h * .45, 0), Math.PI / 2));
-  g.add(decal(once('taza', () => cupTex('#d9483b')), .3, .3, V(-w * .28, h * .5, d / 2 + .004)));
+  const inner = [1, -1].map(s => { const hg = new THREE.Group(); hg.position.set(0, h + .002, s * d / 2); const f = flap(flapGeo(iw, idp, iTop)); f.position.z = -s * (d / 4); hg.add(f); g.add(hg); return { hg, s }; });
+  const outer = [1, -1].map((s, i) => { const hg = new THREE.Group(); hg.position.set(s * w / 2, h + .022, 0); const f = flap(flapGeo(fiw, fid, oTop[s > 0 ? 1 : 0])); f.position.x = -s * (w / 4); hg.add(f); g.add(hg); return { hg, s }; });
   footprint(g, w * 1.04, d * 1.04);
   // Tape: one strip from low on the front, over the edge, along the top seam. Peeling lifts it from the front end.
-  const hf = .34, Ltot = hf + d, tw = .3, ty = h + .046, tz = d / 2 + .006, N = 80;
-  const P = u => u < hf ? [tz, ty - hf + u] : [tz - (u - hf), ty];
-  const tpos = new Float32Array((N + 1) * 6), idx = [];
+  // Printed side up; its back (paler, glossy: the glue) shows where it curls.
+  const hf = .34, Ltot = hf + d, tw = .3, ty = h + .046, tz = d / 2 + .024, N = 80;
+  let lift = 0; // the flaps push up as the tape lets go: what's still stuck rides up with them
+  const P = u => u < hf ? [tz, ty - hf + u] : [tz - (u - hf), ty + lift];
+  const tpos = new Float32Array((N + 1) * 6), tuv = new Float32Array((N + 1) * 4), idx = [];
+  for (let i = 0; i <= N; i++) { const v = (Ltot - i / N * Ltot) / .62; tuv.set([0, v, 1, v], i * 4); }
   for (let i = 0; i < N; i++) { const a = 2 * i; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setIndex(idx);
-  const tapeM = M(TAPE, { surface: 'enamel', transparent: true, opacity: .92, side: THREE.DoubleSide });
-  const tape = new THREE.Mesh(tgeo, tapeM); tape.castShadow = true; g.add(tape);
+  const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute('uv', new THREE.BufferAttribute(tuv, 2)); tgeo.setIndex(idx);
+  const tapeM = M(0xffffff, { map: fragileTape(), surface: 'enamel', transparent: true, opacity: 1, side: THREE.BackSide }), glueM = M(0xf3e6c4, { surface: 'glossy', transparent: true, opacity: .95, side: THREE.FrontSide });
+  const tape = new THREE.Mesh(tgeo, tapeM); tape.castShadow = true; g.add(tape); const glue = new THREE.Mesh(tgeo, glueM); tape.add(glue);
   let peelAt = V();
   function setTape(L) {
     const Lc = Math.min(L, Ltot - 1e-4), onFront = Lc < hf, t = onFront ? [0, 1] : [-1, 0], n = onFront ? [1, 0] : [0, 1];
@@ -74,7 +138,8 @@ function fragil(env) {
         const step = prevU - u, q = L - u - step / 2, ph = Math.min(2.8, .35 + q * 2.6);
         cz += (-t[0] * Math.cos(ph) + n[0] * Math.sin(ph)) * step; cy += (-t[1] * Math.cos(ph) + n[1] * Math.sin(ph)) * step; z = cz; y = cy; prevU = u;
       }
-      tpos.set([-tw / 2, y, z, tw / 2, y, z], i * 6);
+      const sag = u < L ? Math.sin(Math.min(1, (L - u) * 3) * Math.PI) * .012 : 0; // the loose end curls at its corners
+      tpos.set([-tw / 2, y - sag, z, tw / 2, y - sag, z], i * 6);
     }
     tgeo.attributes.position.needsUpdate = true; tgeo.computeVertexNormals(); tgeo.computeBoundingSphere();
   }
@@ -86,19 +151,21 @@ function fragil(env) {
     let t = 0;
     while (t < PEEL) {
       const dt = yield; t += dt; const k = t / PEEL;
-      setTape(Ltot * (.04 + .96 * k ** 1.5));
       for (const o of outer) o.hg.rotation.z = -o.s * .06 * k * k; // the flaps push up as the tape lets go
+      lift = (w / 2 - tw / 2) * Math.sin(.06 * k * k) + .002;
+      setTape(Ltot * (.04 + .96 * k ** 1.5));
       if (Math.random() < dt * 8) { env.sfx('rip'); env.dust(g.localToWorld(peelAt.clone()), 1, TAPE, .3, .7); }
     }
-    // The tape lets go and flies off; the flaps spring open, paper pops out.
+    // The tape lets go and flies off; the flaps spring open, paper and the mug pop out.
     p.opened = true; env.sfx('open'); env.dust(g.position.clone().add(V(0, h + .1, 0)), 10, 0xe6c391, 1.1);
     const tv = V(.4, 2.6, 1.2); t = 0;
     while (t < 1.2) {
       const dt = yield; t += dt;
-      tv.y -= 6 * dt; tape.position.addScaledVector(tv, dt); tape.rotation.x += dt * 3; tapeM.opacity = .92 * clamp01(1 - (t - .5) / .6);
+      tv.y -= 6 * dt; tape.position.addScaledVector(tv, dt); tape.rotation.x += dt * 3; tapeM.opacity = glueM.opacity = clamp01(1 - (t - .5) / .6);
       for (const o of outer) o.hg.rotation.z = -o.s * (.06 + 2.05 * spring(t, 6, 11));
       for (const o of inner) o.hg.rotation.x = o.s * 1.75 * spring(t - .08, 6, 11);
       paperM.scale.setScalar(Math.max(.001, spring(t - .1, 7, 14)));
+      const m = spring(t - .18, 6, 12); mug.scale.setScalar(Math.max(.001, m)); mug.position.y = h - .2 + .16 * m;
     }
     tape.visible = false;
   })());
@@ -161,19 +228,70 @@ function almohada(env) {
   return { g, h, hit: { box: [ex, ez] }, top: () => h * g.scale.y, soft: .3, magnet: .55 };
 }
 
-/* ---------- Ice block (approved as it is) ---------- */
+/* ---------- Ice block ---------- */
+// Polished 18 dic 2026 (Mau: «hielo y demás»): melting a little (the foot spreads, the top edges are soft), one
+// painted sheet for its frost, cracks, bubbles and the scratches of other landings, a fish frozen inside, drops
+// that run down and fall into its puddle (a ring each time). Landing cracks it with a crisp sound, throws ice chips
+// and sends a ripple through the puddle.
 function hielo(env) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), r = seeded(41);
   const w = 1.4, d = 1.3, h = .78;
-  g.add(part(roundBox(w, h, d, .13), M(0xb6e4f7, { surface: 'glossy', transparent: true, opacity: .93 })));
-  const frost = once('hielo', () => canvasTex(256, 256, (c, s) => { const r = seeded(4); c.fillStyle = '#ffffff'; for (let i = 0; i < 26; i++) { c.globalAlpha = .35 + r() * .5; c.beginPath(); c.ellipse(r() * s, r() * s, 8 + r() * 26, 6 + r() * 14, r() * 3, 0, 7); c.fill(); } c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.lineWidth = 3; for (let i = 0; i < 6; i++) { const x0 = r() * s, y0 = r() * s; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + 30 * (r() - .5), y0 + 30 * (r() - .5)); c.stroke(); } }));
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(w - .2, d - .2), flat(0xffffff, { map: frost, transparent: true, opacity: .85, depthWrite: false })); top.rotation.x = -Math.PI / 2; top.position.y = h + .003; g.add(top);
-  for (const [sx, sy, sh] of [[-.36, .44, .44], [-.24, .36, .24], [.4, .5, .18]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.05, sh), flat(0xffffff, { transparent: true, opacity: .8 })); m.position.set(sx, sy, d / 2 + .004); m.rotation.z = -.5; g.add(m); }
-  for (let i = 0; i < 7; i++) { const r = seeded(30 + i); const b = new THREE.Mesh(new THREE.CircleGeometry(.018 + r() * .025, 12), flat(0xeefaff, { transparent: true, opacity: .9 })); b.position.set((r() - .5) * (w - .4), .15 + r() * (h - .35), d / 2 + .004); g.add(b); }
-  const puddle = new THREE.Mesh(new THREE.CircleGeometry(.5, 48).scale(w * 1.35, d * 1.3, 1), new THREE.MeshBasicMaterial({ color: 0x6fc3e6, transparent: true, opacity: .55, depthWrite: false })); puddle.rotation.x = -Math.PI / 2; puddle.position.y = .003; g.add(puddle);
-  footprint(g, w * 1.02, d * 1.02, false, .3);
-  compact(g);
-  return { g, h, hit: { box: [w / 2, d / 2] }, top: () => h, slide: .5 };
+  const geo = softBox(w, h, d, .13, 4, 3);
+  deform(geo, (x, y, z) => { const u = y / h, foot = (1 - u) ** 4 * .05, ex = Math.abs(2 * x / w), ez = Math.abs(2 * z / d), dip = u > .9 ? -.012 * Math.sin(x * 9 + z * 7) : 0;
+    return [Math.sign(x) * foot * ex, dip, Math.sign(z) * foot * ez]; });
+  const S = new Sheet(150), bc = '#bfe9fa';
+  const fx = S.rect(d, h, 120, bc), bx = S.rect(d, h, 80, bc), top = S.rect(w, d, 150, bc), bot = S.rect(.1, .1, 20, bc), fz = S.rect(w, h, 120, bc), bz = S.rect(w, h, 80, bc);
+  const R = (a, b) => a + r() * (b - a);
+  const side = (c, W, H) => {
+    let gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(.18, 'rgba(255,255,255,0)'); gr.addColorStop(.85, 'rgba(120,200,235,0)'); gr.addColorStop(1, 'rgba(120,200,235,.35)'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.75)'; // columns of tiny bubbles
+    for (let k = 0; k < 3; k++) { const x = R(.15, W - .15); for (let y = H * .85; y > H * .25; y -= R(.03, .07)) { c.beginPath(); c.arc(x + R(-.012, .012), y, R(.005, .013), 0, 7); c.fill(); } }
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = .008; c.lineCap = 'round'; // a crack that branches
+    const x0 = R(.2, W - .2); let x = x0, y = R(.05, .2); c.beginPath(); c.moveTo(x, y);
+    for (let i = 0; i < 4; i++) { x += R(-.08, .08); y += R(.06, .12); c.lineTo(x, y); if (i === 1) { c.moveTo(x, y); c.lineTo(x + R(.05, .1), y + R(0, .06)); c.moveTo(x, y); } } c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.save(); c.translate(W * .18, H * .35); c.rotate(-.5); c.fillRect(-.012, -.14, .024, .28); c.fillRect(.04, -.06, .014, .12); c.restore(); // shine
+    for (let i = 0; i < 4; i++) { const xx = R(.1, W - .1), y0 = R(.02, .1), L = R(.08, .22); c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(xx, y0 + L / 2, .012, L / 2, 0, 0, 7); c.fill(); c.beginPath(); c.arc(xx, y0 + L, .02, 0, 7); c.fill(); } // drips running down
+  };
+  for (const f of [fx, bx, fz, bz]) S.on(f, side);
+  S.on(top, (c, W, H) => {
+    const gr = c.createRadialGradient(W / 2, H / 2, .1, W / 2, H / 2, W * .7); gr.addColorStop(0, 'rgba(255,255,255,.15)'); gr.addColorStop(.7, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 26; i++) { c.beginPath(); c.ellipse(R(0, W), R(0, H), R(.02, .07), R(.01, .035), R(0, 3), 0, 7); c.fill(); } // frost patches
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineCap = 'round'; // scratches: curved, in pairs, where others slid
+    for (let i = 0; i < 5; i++) { const x = R(.2, W - .2), y = R(.2, H - .2), a = R(0, 6.3), L = R(.15, .35); c.lineWidth = R(.005, .01);
+      for (const o of [0, .025]) { c.beginPath(); c.moveTo(x + o * Math.sin(a), y - o * Math.cos(a)); c.quadraticCurveTo(x + Math.cos(a) * L / 2 + .03, y + Math.sin(a) * L / 2 + .03, x + Math.cos(a) * L + o * Math.sin(a), y + Math.sin(a) * L - o * Math.cos(a)); c.stroke(); } }
+    c.fillStyle = 'rgba(80,170,215,.18)'; c.beginPath(); c.ellipse(W * .62, H * .4, .14, .08, .4, 0, 7); c.fill(); // a little pool of melt
+  });
+  const tex = S.build(); boxUV(geo, [fx, bx, top, bot, fz, bz]);
+  const iceM = M(0xffffff, { map: tex, surface: 'glossy', transparent: true, opacity: .74 }), ice = part(geo, iceM, { w: .012 });
+  ice.userData.ink.material.uniforms.c.value.set(0x3f86b0); ice.renderOrder = 2; g.add(ice);
+  // A fish frozen inside, a little tilted, seen through the ice.
+  const fishS = new THREE.Shape(); fishS.moveTo(-.2, 0); fishS.quadraticCurveTo(-.02, .13, .16, .02); fishS.lineTo(.26, .09); fishS.lineTo(.24, 0); fishS.lineTo(.26, -.09); fishS.lineTo(.16, -.02); fishS.quadraticCurveTo(-.02, -.13, -.2, 0);
+  const fishG = new THREE.ExtrudeGeometry(fishS, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2, curveSegments: 8 }); fishG.translate(0, 0, -.025);
+  const fish = part(fishG, M(0xff7a2a, { surface: 'glossy' }), { w: .006, cast: false }); fish.position.set(-.12, h * .45, .1); fish.rotation.set(.2, .5, .25); g.add(fish);
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(.018, 10), flat(0x2a2150)); eye.position.set(-.12, .02, .048); fish.add(eye);
+  // The ice doesn't hide what's behind it from itself: the fish is drawn once more over it, faintly, so it reads
+  // as inside instead of a pale shape.
+  iceM.depthWrite = false; const ghost = new THREE.Mesh(fishG, M(0xff7a2a, { surface: 'glossy', transparent: true, opacity: .5 })); ghost.renderOrder = 3; fish.add(ghost);
+  const puddle = new THREE.Mesh(new THREE.CircleGeometry(.5, 48).scale(w * 1.4, d * 1.35, 1), new THREE.MeshBasicMaterial({ color: 0x6fc3e6, transparent: true, opacity: .55, depthWrite: false })); puddle.rotation.x = -Math.PI / 2; puddle.position.y = .003; g.add(puddle);
+  footprint(g, w * 1.04, d * 1.04, false, .3);
+  compact(g, [ice, fish]);
+  // A drop that slides down a side, falls, and makes a ring in the puddle; one every couple of seconds.
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), M(0xdff6ff, { surface: 'glossy' })); drop.visible = false; g.add(drop);
+  const ripple = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); ripple.rotation.x = -Math.PI / 2; ripple.position.y = .006; g.add(ripple);
+  let dt0 = 1.2, dx = 0, dz = 0, rip = 9, ripK = 1;
+  const p = { g, h, hit: { box: [w / 2, d / 2] }, top: () => h, slide: .5 };
+  p.tick = dt => {
+    dt0 -= dt;
+    if (dt0 < 0 && !drop.visible) { const sd = Math.random() < .5 ? 1 : -1; if (Math.random() < .5) { dx = sd * (w / 2 + .03); dz = (Math.random() - .5) * d * .7; } else { dz = sd * (d / 2 + .03); dx = (Math.random() - .5) * w * .7; } drop.position.set(dx, h * .55, dz); drop.visible = true; drop.userData.v = 0; drop.scale.set(1, 1.4, 1); }
+    if (drop.visible) { const v = drop.userData.v += dt * (drop.position.y > .12 ? .4 : 9); drop.position.y -= v * dt; drop.position.x += Math.sign(dx) * dt * .04 * (Math.abs(dx) > w / 2 ? 1 : 0); drop.position.z += Math.sign(dz) * dt * .04 * (Math.abs(dz) > d / 2 ? 1 : 0);
+      if (drop.position.y < .02) { drop.visible = false; dt0 = 1.6 + Math.random() * 1.6; rip = 0; ripK = .35; ripple.position.set(drop.position.x * 1.15, .006, drop.position.z * 1.15); env.sfx('drip'); } }
+    if (rip < .8) { rip += dt; const u = rip / .8; ripple.scale.setScalar(.06 + u * .25 * ripK * 2.2); ripple.material.opacity = .7 * (1 - u); } else ripple.material.opacity = 0;
+  };
+  p.start = () => {
+    env.sfx('ice'); rip = 0; ripK = 3.2; ripple.position.set(0, .006, 0);
+    const at = g.position.clone().add(V(0, h + .04, 0)); env.dust(at, 9, 0xeefaff, .9, .6); env.dust(at, 4, 0xbfe9fa, 1.3, .45);
+  };
+  return p;
 }
 
 /* ---------- Crate on balloons: rises, tops out, the balloons pop ---------- */
