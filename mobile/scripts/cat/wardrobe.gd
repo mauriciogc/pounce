@@ -78,6 +78,7 @@ static func wear(cat: CatRig, outfit_dict: Dictionary) -> void:
 
 static func _make_acc(id: String) -> Dictionary:
 	var g := Node3D.new()
+	g.name = "Acc_" + id
 	match id:
 		"gorrito":
 			var cap := SphereMesh.new()

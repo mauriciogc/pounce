@@ -4,10 +4,11 @@ extends RefCounted
 # Port of js/look.js: cel shading, flat materials, and inverted-hull ink outlines.
 
 const CEL_SHADER: Shader = preload("res://shaders/cel.gdshader")
+const CEL_TRANS_SHADER: Shader = preload("res://shaders/cel_trans.gdshader")
 const OUTLINE_SHADER: Shader = preload("res://shaders/outline.gdshader")
 
 static var fur: String = "lila"
-static var brush_strength: float = 0.55
+static var brush_strength: float = 0.22
 
 static func hex(val: int, alpha: float = 1.0) -> Color:
 	var r := float((val >> 16) & 0xFF) / 255.0
@@ -22,14 +23,17 @@ static func ink_color(base: Color) -> Color:
 
 static func cel_mat(color_val, opts: Dictionary = {}) -> ShaderMaterial:
 	var col: Color = color_val if color_val is Color else hex(int(color_val))
+	var is_trans: bool = opts.get("transparent", false)
+	if is_trans:
+		col.a = float(opts.get("opacity", 0.62))
 	var surface: String = opts.get("surface", "soft")
 	var spec := 1.0 if (surface == "glossy" or surface == "enamel" or surface == "leather") else 0.0
 	var mat := ShaderMaterial.new()
-	mat.shader = CEL_SHADER
+	mat.shader = CEL_TRANS_SHADER if is_trans else CEL_SHADER
 	mat.set_shader_parameter("albedo_color", col)
 	mat.set_shader_parameter("u_spec", spec)
 	mat.set_shader_parameter("u_brush", brush_strength)
-	if opts.has("map") and opts["map"] != null:
+	if not is_trans and opts.has("map") and opts["map"] != null:
 		mat.set_shader_parameter("albedo_tex", opts["map"])
 		mat.set_shader_parameter("use_tex", true)
 	mat.set_meta("base_color", col)
