@@ -95,7 +95,7 @@ export function mount(G) {
       body.innerHTML = `
         <section><h4>Cuándo entran en el juego</h4>
           <ul class="lab-when">${G.intro.map((k, i) => `<li><b>${i * G.INTRO_EVERY + 1}</b><span>${G.nameOf(k)}</span>${LIVE_NAMES[k] ? `<button type="button" data-try="${k}">Probar</button>` : ''}</li>`).join('')}</ul>
-          <p class="lab-info">El número es la pieza de la partida en que entra (una nueva cada ${G.INTRO_EVERY}, con el aviso «Nuevo»). Las de vida salen una cada 7 u 8 piezas normales. «Probar» empieza una partida donde sale una de cada dos.</p></section>`;
+          <p class="lab-info">El número es la pieza de la partida en que entra (una nueva cada ${G.INTRO_EVERY}, con el aviso «Nuevo»). Las de vida salen una cada 3 o 4 piezas normales. «Probar» empieza una partida donde sale una de cada dos.</p></section>`;
     }
   }
 

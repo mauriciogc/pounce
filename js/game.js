@@ -163,7 +163,7 @@ const ctr = p => p.move && p.deck ? (p.deck.updateWorldMatrix(true, false), p.de
 // kind joins, in INTRO order (plain and living ones in between), with a quick «Nuevo» note when it appears.
 // The new one is always the very next piece; after that it mixes with the others.
 // Living pieces go in between (Mau, 15 dic 2026: «intercálalas, una con vida cada 2 normales»): caja, then two
-// plain, one living, two plain, one living… so the floor cushion joins at piece 16.
+// plain, one living, two plain, one living… so the floor cushion joins at piece 10.
 const INTRO = (() => {
   const plain = HOME_TIERS.flatMap(t => t.add), living = LIVE_TIERS.flatMap(t => t.add), out = [plain[0]];
   for (let i = 1, j = 0; i < plain.length || j < living.length;) {
@@ -171,7 +171,7 @@ const INTRO = (() => {
     if (j < living.length) out.push(living[j++]);
   }
   return out;
-})(), INTRO_EVERY = 5;
+})(), INTRO_EVERY = 3; // was 5 (18 dic 2026, Mau: «baja un poco los alcances de los obj para que salgan»)
 const nameOf = k => LIVE_NAMES[k] || NAMES[k] || k;
 let pieceN = 0; // pieces made this game (the Lab can start further on)
 // One living piece every 3 or 4 plain ones, from those already in (was 7 or 8; Mau, 16 dic 2026: the frágil and the
