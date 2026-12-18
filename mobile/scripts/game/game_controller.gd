@@ -173,11 +173,12 @@ func _setup_scene() -> void:
 	sun.light_color = Look.hex(0xfff7ec)
 	sun.light_energy = 1.0
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.02
-	sun.shadow_normal_bias = 1.2
+	sun.shadow_bias = 0.01
+	sun.shadow_normal_bias = 0.04
+	sun.shadow_blur = 1.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 36.0
-	sun.rotation_degrees = Vector3(-52.0, 38.0, 0.0)
+	sun.directional_shadow_max_distance = 24.0
+	sun.look_at_from_position(Vector3(3.0, 10.0, 5.0), Vector3.ZERO, Vector3.UP)
 	world.add_child(sun)
 
 	cam = Camera3D.new()

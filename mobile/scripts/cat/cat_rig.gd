@@ -179,7 +179,9 @@ static func idle_pose(time_val: float, seed_val: float = 0.0) -> Dictionary:
 	var pi1 := (_hash(i + 57.0 + seed_val) * 2.0 - 1.0) * 0.07
 	var pitch := lerpf(pi0, pi1, u)
 	var mv := sin(PI * minf(1.0, (time_val - i * L) / 0.7))
-	return {
+	var out := REST.duplicate()
+	out.merge({
+		"gH": 1.0,
 		"crouch": 0.04 + 0.025 * (1.0 - absf(sh)),
 		"roll": 0.035 * sh,
 		"pitch": 0.02 + 0.012 * br,
@@ -195,12 +197,35 @@ static func idle_pose(time_val: float, seed_val: float = 0.0) -> Dictionary:
 		"tailWag": 0.2,
 		"tailHz": 1.1,
 		"earBack": 0.08 * mv,
+	}, true)
+	return out
+
+static func air_pose(u: float) -> Dictionary:
+	var c := clampf(u, 0.0, 1.0)
+	var mid := sin(c * PI)
+	return {
+		"gH": 0.0,
+		"hA": lerpf(-0.35, 0.55, c) - 0.5 * mid,
+		"hK": 0.25 + 1.15 * mid,
+		"pitch": lerpf(-0.22, 0.28, c),
+		"arch": 0.18 * mid,
+		"arms": lerpf(-1.7, -0.45, c) - 0.35 * mid,
+		"elbow": 0.3 + 0.55 * mid,
+		"splay": 0.25 + 0.35 * mid,
+		"stretch": 1.08 - 0.12 * mid,
+		"headPitch": lerpf(-0.18, 0.18, c),
+		"earBack": 0.35 * mid,
+		"tailA": 0.8 + 0.4 * mid,
+		"tailBend": 0.15,
+		"tailWag": 0.25,
 	}
 
 static func settle_pose(st: float, k: float = 1.0) -> Dictionary:
 	var d := exp(-st * 7.5)
 	var w := cos(st * 19.0)
-	return {
+	var out := REST.duplicate()
+	out.merge({
+		"gH": 1.0,
 		"squash": 1.0 - 0.2 * k * d * w,
 		"crouch": 0.5 * k * d * maxf(0.0, w) + 0.04,
 		"arch": 0.25 * k * d,
@@ -209,7 +234,8 @@ static func settle_pose(st: float, k: float = 1.0) -> Dictionary:
 		"elbow": 0.3 + 0.5 * k * d,
 		"earBack": 0.3 * k * d,
 		"tailA": 0.45 - 0.35 * k * d * w,
-	}
+	}, true)
+	return out
 
 func _init(coat_id: String = "lila") -> void:
 	coat_id_name = coat_id

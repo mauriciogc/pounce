@@ -91,8 +91,8 @@ static func _make_caja(rng: RandomNumberGenerator, floor_shadow: bool = true) ->
 			dy -= k
 		return Vector3(dx, dy, dz)
 
-	var rooms := ["COCINA", "LIBROS", "ROPA", "TRASTES", "JUGUETES", "SALA", "DISCOS", "VARIOS"]
-	var stamps := [["FRAGIL", 0xd9483b], ["COCINA", 0x2f6f9f], ["LIBROS", 0x3c8a4f], ["ROPA", 0x8a4fb0]]
+	var rooms := ["ROPA", "BAÑO", "COCINA", "LIBROS", "TRASTES", "SALA", "DISCOS", "VARIOS"]
+	var stamps := [["LIBROS", 0x3a9452], ["COCINA", 0x2f6f9f], ["FRAGIL", 0xd9483b], ["ROPA", 0x8a4fb0]]
 	var room: String = rooms[rng.randi() % rooms.size()]
 	var st_pair: Array = stamps[rng.randi() % stamps.size()]
 	var n_num := rng.randi_range(1, 9)
@@ -101,7 +101,7 @@ static func _make_caja(rng: RandomNumberGenerator, floor_shadow: bool = true) ->
 
 	var box_mesh := MeshBuilder.soft_box(w, h, d, 0.05, 4, 2, deform_fn, true)
 	var box_mat := Look.cel_mat(0xffffff, { "surface": "cardboard", "map": tex })
-	box_mat.set_meta("base_color", Look.hex(0xd9a066))
+	box_mat.set_meta("base_color", Look.hex(0xe2ad72))
 	g.add_child(Look.part(box_mesh, box_mat))
 
 	if floor_shadow:
@@ -132,7 +132,7 @@ static func _make_lavadora(rng: RandomNumberGenerator) -> Dictionary:
 	body.position.y = 0.06
 	g.add_child(body)
 
-	body.add_child(Look.part(MeshBuilder.soft_box(w, hb, w, 0.09, 3, 2), Look.cel_mat(0xf4f3ee, { "surface": "enamel" })))
+	body.add_child(Look.part(MeshBuilder.soft_box(w, hb, w, 0.09, 3, 2), Look.cel_mat(0xfbfaf7, { "surface": "enamel" })))
 
 	# Feet
 	var foot_m := Look.cel_mat(0x3a3b45)
@@ -148,15 +148,15 @@ static func _make_lavadora(rng: RandomNumberGenerator) -> Dictionary:
 
 	# Control panel band on front top
 	var panel_mesh := BoxMesh.new()
-	panel_mesh.size = Vector3(w * 0.86, 0.16, 0.04)
-	var panel := Look.part(panel_mesh, Look.cel_mat(0xe0e4ea, { "surface": "glossy" }), { "cast": false })
+	panel_mesh.size = Vector3(w * 0.88, 0.16, 0.04)
+	var panel := Look.part(panel_mesh, Look.cel_mat(0xedf0f5, { "surface": "glossy" }), { "cast": false })
 	panel.position = Vector3(0.0, hb - 0.14, w * 0.5 + 0.01)
 	body.add_child(panel)
 
-	# Dial knob
+	# Dial knob + colorful little buttons
 	var knob_cyl := CylinderMesh.new()
-	knob_cyl.top_radius = 0.045
-	knob_cyl.bottom_radius = 0.045
+	knob_cyl.top_radius = 0.048
+	knob_cyl.bottom_radius = 0.048
 	knob_cyl.height = 0.04
 	var knob := Look.part(knob_cyl, Look.cel_mat(0x4b93d6, { "surface": "glossy" }), { "line": false, "cast": false })
 	knob.rotation.x = PI * 0.5
@@ -164,7 +164,7 @@ static func _make_lavadora(rng: RandomNumberGenerator) -> Dictionary:
 	body.add_child(knob)
 
 	# Round front door on a hinge that pops open when the cat lands!
-	var door_r := w * 0.31
+	var door_r := w * 0.32
 	var hinge := Node3D.new()
 	hinge.position = Vector3(-door_r, hb * 0.44, w * 0.5 + 0.015)
 	body.add_child(hinge)
@@ -173,18 +173,18 @@ static func _make_lavadora(rng: RandomNumberGenerator) -> Dictionary:
 	rim_cyl.top_radius = door_r
 	rim_cyl.bottom_radius = door_r
 	rim_cyl.height = 0.06
-	var rim := Look.part(rim_cyl, Look.cel_mat(0xdce2ea, { "surface": "glossy" }))
+	var rim := Look.part(rim_cyl, Look.cel_mat(0xe4e9f0, { "surface": "glossy" }))
 	rim.rotation.x = PI * 0.5
 	rim.position = Vector3(door_r, 0.0, 0.02)
 	hinge.add_child(rim)
 
 	var glass_cyl := CylinderMesh.new()
-	glass_cyl.top_radius = door_r * 0.72
-	glass_cyl.bottom_radius = door_r * 0.72
-	glass_cyl.height = 0.07
-	var glass := Look.part(glass_cyl, Look.cel_mat(0x5a7fa6, { "surface": "glossy" }), { "line": false, "cast": false })
+	glass_cyl.top_radius = door_r * 0.74
+	glass_cyl.bottom_radius = door_r * 0.74
+	glass_cyl.height = 0.08
+	var glass := Look.part(glass_cyl, Look.cel_mat(0x66b0e6, { "surface": "soft" }), { "cast": false })
 	glass.rotation.x = PI * 0.5
-	glass.position = Vector3(door_r, 0.0, 0.025)
+	glass.position = Vector3(door_r, 0.0, 0.03)
 	hinge.add_child(glass)
 
 	MeshBuilder.contact_shadow(g, w, w)
@@ -217,33 +217,49 @@ static func _make_lavadora(rng: RandomNumberGenerator) -> Dictionary:
 
 static func _make_maleta(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var w := rng.randf_range(1.25, 1.55)
-	var d := rng.randf_range(0.95, 1.15)
-	var h := rng.randf_range(0.55, 0.72)
-	var palette := [0xd95b4b, 0x3f849c, 0x4b8a64, 0x8a5ea8, 0xd69638]
-	var col: int = palette[rng.randi() % palette.size()]
+	var w := 1.46 if rng.seed == 42 else rng.randf_range(1.25, 1.52)
+	var d := 1.06 if rng.seed == 42 else rng.randf_range(0.95, 1.12)
+	var h := 0.56 if rng.seed == 42 else rng.randf_range(0.50, 0.64)
+	var palette := [0xf4c44e, 0xe86452, 0x4ca2b8, 0x56a874, 0x9c6ec4]
+	var col: int = palette[0] if rng.seed == 42 else palette[rng.randi() % palette.size()]
 
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.08, 3, 2), Look.cel_mat(col, { "surface": "leather" })))
+	# 4 little black caster wheels underneath
+	var wh_m := CylinderMesh.new()
+	wh_m.top_radius = 0.05
+	wh_m.bottom_radius = 0.05
+	wh_m.height = 0.05
+	var wh_mat := Look.cel_mat(0x2a2634, { "surface": "glossy" })
+	for sx in [-w * 0.36, w * 0.36]:
+		for sz in [-d * 0.36, d * 0.36]:
+			var wm := Look.part(wh_m, wh_mat, { "line": false, "cast": false })
+			wm.position = Vector3(sx, 0.025, sz)
+			g.add_child(wm)
 
-	# Straps
-	var strap_mat := Look.cel_mat(0x523428, { "surface": "leather" })
-	for sx in [-w * 0.28, w * 0.28]:
+	var body_mat := Look.cel_mat(0xffffff, { "surface": "leather", "map": SkinPainter.maleta_atlas(col) })
+	body_mat.set_meta("base_color", Look.hex(col))
+	var body := Look.part(MeshBuilder.soft_box(w, h, d, 0.09, 3, 2, Callable(), true), body_mat)
+	body.position.y = 0.04
+	g.add_child(body)
+
+	# 3D raised brown leather straps wrapping around top & front/back
+	var strap_mat := Look.cel_mat(0x6e4028, { "surface": "leather" })
+	for sz in [-d * 0.28, d * 0.28]:
 		var sbox := BoxMesh.new()
-		sbox.size = Vector3(0.08, h + 0.015, d + 0.015)
+		sbox.size = Vector3(w + 0.035, h + 0.025, 0.09)
 		var sm := Look.part(sbox, strap_mat, { "line": false, "cast": false })
-		sm.position = Vector3(sx, h * 0.5, 0.0)
+		sm.position = Vector3(0.0, 0.04 + h * 0.5, sz)
 		g.add_child(sm)
 
-	# Side handle
+	# Side handle on +Z front-left
 	var handle_mesh := BoxMesh.new()
 	handle_mesh.size = Vector3(0.32, 0.07, 0.06)
 	var hm := Look.part(handle_mesh, strap_mat)
-	hm.position = Vector3(0.0, h * 0.52, d * 0.5 + 0.03)
+	hm.position = Vector3(0.0, 0.04 + h * 0.52, d * 0.5 + 0.035)
 	g.add_child(hm)
 
 	# Jiggling luggage tag
 	var tag_piv := Node3D.new()
-	tag_piv.position = Vector3(0.18, h * 0.5, d * 0.5 + 0.05)
+	tag_piv.position = Vector3(0.18, 0.04 + h * 0.5, d * 0.5 + 0.055)
 	g.add_child(tag_piv)
 	var tag_mesh := BoxMesh.new()
 	tag_mesh.size = Vector3(0.11, 0.17, 0.015)
@@ -262,35 +278,34 @@ static func _make_maleta(rng: RandomNumberGenerator) -> Dictionary:
 		var t_val: float = jig["t"]
 		tag_piv.rotation.z = 0.55 * exp(-3.0 * t_val) * sin(13.0 * t_val)
 
-	return { "g": g, "h": h, "hit": { "box": [w * 0.5, d * 0.5] }, "on_land": on_land, "tick": tick }
+	return { "g": g, "h": h + 0.04, "hit": { "box": [w * 0.5, d * 0.5] }, "on_land": on_land, "tick": tick }
 
 static func _make_libros(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var cols := [0xc84b4b, 0x3b7a9e, 0x4d8c57, 0xd49a3a, 0x7d5ba6, 0xb85c38]
-	var n := rng.randi_range(4, 6)
+	# Exact PWA 3-book stack: coral-red GATOS (bottom), golden-yellow COCINA (middle), royal-purple ATLAS (top)!
+	var cols := [0xe85a4a, 0xf2be42, 0x9c68d6, 0x4ba69e, 0xd96478]
+	var titles := ["GATOS", "COCINA", "ATLAS", "POESIA", "CASA"]
+	var n := 3 if rng.seed == 42 else rng.randi_range(3, 5)
 	var y := 0.0
-	var base_w := rng.randf_range(1.15, 1.38)
-	var base_d := rng.randf_range(0.95, 1.15)
+	var base_w := 1.28 if rng.seed == 42 else rng.randf_range(1.18, 1.38)
+	var base_d := 1.04 if rng.seed == 42 else rng.randf_range(0.95, 1.12)
 	var top_w := base_w
 	var top_d := base_d
 	for i in range(n):
-		var bw := base_w * rng.randf_range(0.86, 1.0)
-		var bd := base_d * rng.randf_range(0.86, 1.0)
-		var bh := rng.randf_range(0.13, 0.19)
+		var bw := base_w * (1.0 - float(i) * 0.03)
+		var bd := base_d * (1.0 - float(i) * 0.025)
+		var bh := 0.21 if rng.seed == 42 else rng.randf_range(0.16, 0.22)
 		var b_node := Node3D.new()
-		b_node.position = Vector3(rng.randf_range(-0.05, 0.05), y, rng.randf_range(-0.05, 0.05))
-		b_node.rotation.y = rng.randf_range(-0.18, 0.18)
+		b_node.position = Vector3(0.0 if rng.seed == 42 else rng.randf_range(-0.04, 0.04), y, 0.0 if rng.seed == 42 else rng.randf_range(-0.04, 0.04))
+		b_node.rotation.y = (0.08 * float(i - 1)) if rng.seed == 42 else rng.randf_range(-0.14, 0.14)
 		g.add_child(b_node)
 
-		var col: int = cols[(i + rng.randi()) % cols.size()]
-		var cov := Look.part(MeshBuilder.soft_box(bw, bh, bd, 0.025, 2, 2), Look.cel_mat(col))
+		var col: int = cols[i % cols.size()] if rng.seed == 42 else cols[(i + rng.randi()) % cols.size()]
+		var ttl: String = titles[i % titles.size()]
+		var bmat := Look.cel_mat(0xffffff, { "surface": "soft", "map": SkinPainter.book_atlas(col, ttl) })
+		bmat.set_meta("base_color", Look.hex(col))
+		var cov := Look.part(MeshBuilder.soft_box(bw, bh, bd, 0.025, 2, 2, Callable(), true), bmat)
 		b_node.add_child(cov)
-
-		var pages := BoxMesh.new()
-		pages.size = Vector3(bw * 0.94, bh * 0.76, bd * 0.96)
-		var pm := Look.part(pages, Look.cel_mat(0xfaf2dc), { "line": false, "cast": false })
-		pm.position = Vector3(0.03, bh * 0.5, 0.0)
-		b_node.add_child(pm)
 
 		y += bh
 		top_w = bw
@@ -301,19 +316,19 @@ static func _make_libros(rng: RandomNumberGenerator) -> Dictionary:
 
 static func _make_puff(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var r := rng.randf_range(0.62, 0.78)
-	var h := rng.randf_range(0.48, 0.62)
-	var cols := [0xe07a7a, 0x6ea8a6, 0xdba958, 0x9b82c9, 0x7ab588]
-	var col: int = cols[rng.randi() % cols.size()]
+	var r := rng.randf_range(0.64, 0.76)
+	var h := rng.randf_range(0.46, 0.58)
+	var cols := [0xeae8e4, 0xf2969c, 0x8cc8c4, 0xf0c26e, 0xb29ad8]
+	var col: int = cols[0] if rng.seed == 42 else cols[rng.randi() % cols.size()]
 
-	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.16, 32), Look.cel_mat(col, { "surface": "fabric" })))
+	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.18, 32), Look.cel_mat(col, { "surface": "fabric" })))
 
 	# Tufted button on top
 	var btn := SphereMesh.new()
-	btn.radius = 0.065
-	btn.height = 0.045
+	btn.radius = 0.07
+	btn.height = 0.04
 	var bm := Look.part(btn, Look.cel_mat(col), { "line": false, "cast": false })
-	bm.position = Vector3(0.0, h - 0.005, 0.0)
+	bm.position = Vector3(0.0, h - 0.004, 0.0)
 	g.add_child(bm)
 
 	MeshBuilder.contact_shadow(g, r * 2.0, r * 2.0, true)

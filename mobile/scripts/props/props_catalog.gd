@@ -74,9 +74,7 @@ static func intro_order() -> Array[String]:
 	return out
 
 static func all_album_ids() -> Array[String]:
-	var out := intro_order()
-	out.append("garrafon")
-	return out
+	return intro_order()
 
 static func reach(p: Dictionary, dir: Vector3) -> float:
 	if p.has("space") and p["space"] != null:
@@ -177,28 +175,26 @@ static func make(kind: String, seed_val: int, env: Dictionary = {}) -> Dictionar
 
 static func _make_cobijas(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var pal := [0xe24b4b, 0xf2a516, 0x3d8fb5, 0x4fae6a, 0x9a6cc4, 0xf28fb1, 0x2f4858, 0xfff4e0]
-	var n := rng.randi_range(3, 5)
+	var pal := [0x8e60c4, 0xf2b848, 0xfaf3e0]
+	var n := 3
 	var y := 0.0
-	var tw := 1.45
-	var td := 1.05
+	var tw := 1.48
+	var td := 1.06
 	for i in range(n):
-		var w := rng.randf_range(1.35, 1.58)
-		var d := rng.randf_range(0.95, 1.1)
-		var t := rng.randf_range(0.13, 0.18)
+		var w := 1.48 - float(i) * 0.04
+		var d := 1.06 - float(i) * 0.03
+		var t := 0.17
 		var bk := Node3D.new()
 		bk.position.y = y
-		bk.rotation.y = rng.randf_range(-0.09, 0.09)
+		bk.rotation.y = rng.randf_range(-0.07, 0.07)
 		g.add_child(bk)
-		var col: int = pal[rng.randi() % pal.size()]
-		bk.add_child(Look.part(MeshBuilder.soft_box(w, t, d, t * 0.4, 2, 2), Look.cel_mat(col, { "surface": "fabric" })))
-		# Accent stripe
-		var st_m := BoxMesh.new()
-		st_m.size = Vector3(w * 0.9, 0.01, d * 0.22)
-		var stripe := Look.part(st_m, Look.cel_mat(pal[(rng.randi() + 3) % pal.size()], { "surface": "fabric" }), { "line": false, "cast": false })
-		stripe.position = Vector3(0.0, t + 0.002, 0.0)
-		bk.add_child(stripe)
-		y += t - 0.006
+		if i == n - 1:
+			var smat := Look.cel_mat(0xffffff, { "surface": "fabric", "map": SkinPainter.sarape_tex(rng.randi()) })
+			smat.set_meta("base_color", Look.hex(0xfaf3e0))
+			bk.add_child(Look.part(MeshBuilder.soft_box(w, t, d, t * 0.42, 3, 2), smat))
+		else:
+			bk.add_child(Look.part(MeshBuilder.soft_box(w, t, d, t * 0.42, 2, 2), Look.cel_mat(pal[i % pal.size()], { "surface": "fabric" })))
+		y += t - 0.01
 		tw = w
 		td = d
 	MeshBuilder.contact_shadow(g, 1.5, 1.05)
@@ -206,39 +202,54 @@ static func _make_cobijas(rng: RandomNumberGenerator) -> Dictionary:
 
 static func _make_estufa(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var w := rng.randf_range(1.3, 1.45)
-	var d := rng.randf_range(1.2, 1.35)
-	var h := rng.randf_range(1.22, 1.34)
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.06, 3, 2), Look.cel_mat(0xf2efe8, { "surface": "enamel" })))
-	# 4 Burners on top
-	var b_mat := Look.cel_mat(0x2d303c, { "surface": "glossy" })
+	var w := rng.randf_range(1.28, 1.42)
+	var d := rng.randf_range(1.18, 1.32)
+	var h := rng.randf_range(1.20, 1.32)
+	# Warm cream-peach enamel stove body matching PWA
+	g.add_child(Look.part(MeshBuilder.soft_box(w, h - 0.06, d, 0.06, 3, 2), Look.cel_mat(0xf2be78, { "surface": "enamel" })))
+	# Dark charcoal stove top plate
+	var top_p := Look.part(MeshBuilder.soft_box(w + 0.02, 0.07, d + 0.02, 0.02, 2, 1), Look.cel_mat(0x282a36, { "surface": "glossy" }))
+	top_p.position.y = h - 0.06
+	g.add_child(top_p)
+	# 4 Burners + grates on dark top
+	var b_mat := Look.cel_mat(0x1a1c24, { "surface": "glossy" })
 	var b_cyl := CylinderMesh.new()
 	b_cyl.top_radius = 0.16
 	b_cyl.bottom_radius = 0.17
 	b_cyl.height = 0.04
-	for sx in [-0.32, 0.32]:
-		for sz in [-0.28, 0.28]:
+	for sx in [-0.30, 0.30]:
+		for sz in [-0.26, 0.26]:
 			var br := Look.part(b_cyl, b_mat, { "cast": false })
 			br.position = Vector3(sx, h + 0.02, sz)
 			g.add_child(br)
+	# 4 Front control knobs
+	var k_cyl := CylinderMesh.new()
+	k_cyl.top_radius = 0.042
+	k_cyl.bottom_radius = 0.042
+	k_cyl.height = 0.04
+	for kx in [-0.36, -0.12, 0.12, 0.36]:
+		var kn := Look.part(k_cyl, b_mat, { "line": false, "cast": false })
+		kn.rotation.x = PI * 0.5
+		kn.position = Vector3(kx, h - 0.18, d * 0.5 + 0.02)
+		g.add_child(kn)
 	# Oven door hinged at bottom that pops open on landing
-	var dh := h * 0.62
+	var dh := h * 0.58
 	var hinge := Node3D.new()
-	hinge.position = Vector3(0.0, 0.08, d * 0.5 + 0.01)
+	hinge.position = Vector3(0.0, 0.08, d * 0.5 + 0.02)
 	g.add_child(hinge)
-	var door := Look.part(MeshBuilder.soft_box(w * 0.84, dh, 0.05, 0.02, 2, 1), Look.cel_mat(0xe6e3dc, { "surface": "enamel" }))
+	var door := Look.part(MeshBuilder.soft_box(w * 0.84, dh, 0.05, 0.02, 2, 1), Look.cel_mat(0xe8b26a, { "surface": "soft" }))
 	door.position = Vector3(0.0, 0.0, 0.02)
 	hinge.add_child(door)
 	var win_m := BoxMesh.new()
-	win_m.size = Vector3(w * 0.56, dh * 0.48, 0.02)
-	var win := Look.part(win_m, Look.cel_mat(0x28324a, { "surface": "glossy" }), { "line": false, "cast": false })
-	win.position = Vector3(0.0, dh * 0.48, 0.05)
+	win_m.size = Vector3(w * 0.58, dh * 0.52, 0.03)
+	var win := Look.part(win_m, Look.cel_mat(0x6da2d4, { "surface": "soft" }), { "cast": false })
+	win.position = Vector3(0.0, dh * 0.46, 0.055)
 	hinge.add_child(win)
 	var bar_m := CylinderMesh.new()
-	bar_m.top_radius = 0.025
-	bar_m.bottom_radius = 0.025
+	bar_m.top_radius = 0.024
+	bar_m.bottom_radius = 0.024
 	bar_m.height = w * 0.62
-	var bar := Look.part(bar_m, Look.cel_mat(0xc9cfd2, { "surface": "glossy" }), { "cast": false })
+	var bar := Look.part(bar_m, Look.cel_mat(0xdce2ea, { "surface": "glossy" }), { "cast": false })
 	bar.rotation.z = PI * 0.5
 	bar.position = Vector3(0.0, dh - 0.08, 0.08)
 	hinge.add_child(bar)
@@ -256,26 +267,37 @@ static func _make_estufa(rng: RandomNumberGenerator) -> Dictionary:
 	return { "g": g, "h": h + 0.04, "hit": { "box": [w * 0.5, d * 0.5] }, "on_land": on_land, "tick": tick }
 
 static func _make_canasta(rng: RandomNumberGenerator) -> Dictionary:
-	# Wicker laundry basket with folded towels (synced with upstream 56c7743)
+	# Round woven wicker laundry basket with folded pink/yellow towels & side handles (matching PWA!)
 	var g := Node3D.new()
-	var w := rng.randf_range(1.25, 1.42)
-	var d := rng.randf_range(0.95, 1.12)
-	var h := rng.randf_range(0.66, 0.78)
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.09, 3, 2), Look.cel_mat(0xc89a64, { "surface": "fabric" })))
+	var r := rng.randf_range(0.64, 0.74)
+	var h := rng.randf_range(0.56, 0.66)
+	var wmat := Look.cel_mat(0xffffff, { "surface": "fabric", "map": SkinPainter.wicker_tex() })
+	wmat.set_meta("base_color", Look.hex(0xd4a46a))
+	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.09, 28, r * 0.86), wmat))
+	# Side rope handles
+	var hmat := Look.cel_mat(0x7ca2c4, { "surface": "fabric" })
+	for sx in [-1.0, 1.0]:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.07
+		tm.outer_radius = 0.11
+		var hm := Look.part(tm, hmat, { "cast": false })
+		hm.position = Vector3(sx * (r * 0.94), h * 0.72, 0.0)
+		hm.rotation.y = PI * 0.5
+		g.add_child(hm)
 	# Folded colorful towels on top
-	var cols := [0x6fa8dc, 0xf2a6b3, 0xf6d58e, 0x8fc9a3]
-	var top_y := h
+	var cols := [0xf6d58e, 0xf492ae, 0xfaf5eb]
+	var top_y := h - 0.03
 	for i in range(3):
-		var tw := w * (0.82 - float(i) * 0.06)
-		var td := d * (0.8 - float(i) * 0.06)
-		var th := 0.09
-		var tow := Look.part(MeshBuilder.soft_box(tw, th, td, 0.04, 2, 1), Look.cel_mat(cols[(i + rng.randi()) % cols.size()], { "surface": "fabric" }))
-		tow.position = Vector3(rng.randf_range(-0.04, 0.04), top_y - 0.02, rng.randf_range(-0.04, 0.04))
-		tow.rotation.y = rng.randf_range(-0.12, 0.12)
+		var tw := r * (1.25 - float(i) * 0.12)
+		var td := r * (0.95 - float(i) * 0.10)
+		var th := 0.10
+		var tow := Look.part(MeshBuilder.soft_box(tw, th, td, 0.04, 2, 1), Look.cel_mat(cols[i % cols.size()], { "surface": "fabric" }))
+		tow.position = Vector3(0.0, top_y, 0.0)
+		tow.rotation.y = 0.15 * float(i - 1)
 		g.add_child(tow)
 		top_y += th - 0.015
-	MeshBuilder.contact_shadow(g, w, d)
-	return { "g": g, "h": top_y, "hit": { "box": [w * 0.48, d * 0.48] } }
+	MeshBuilder.contact_shadow(g, r * 2.1, r * 2.1, true)
+	return { "g": g, "h": top_y, "hit": { "r": r * 0.96 } }
 
 static func _make_microondas(rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
@@ -320,29 +342,39 @@ static func _make_bolsa(rng: RandomNumberGenerator) -> Dictionary:
 	return { "g": g, "h": h, "hit": { "box": [w * 0.48, d * 0.48] } }
 
 static func _make_tele(rng: RandomNumberGenerator) -> Dictionary:
-	# CRT TV with bird channel that turns ON when landed on (synced with upstream 56c7743!)
+	# Bright retro red CRT TV with bird channel that turns ON when landed on (matching PWA!)
 	var g := Node3D.new()
 	var w := rng.randf_range(1.22, 1.38)
-	var d := rng.randf_range(1.05, 1.18)
-	var h := rng.randf_range(0.95, 1.08)
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.08, 3, 2), Look.cel_mat(0x7c5338, { "surface": "wood" })))
+	var d := rng.randf_range(1.02, 1.15)
+	var h := rng.randf_range(0.92, 1.05)
+	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.09, 3, 2), Look.cel_mat(0xe0463c, { "surface": "glossy" })))
 	var scr_mat := Look.flat_mat(0x28303b)
 	var scr_m := BoxMesh.new()
-	scr_m.size = Vector3(w * 0.68, h * 0.66, 0.04)
+	scr_m.size = Vector3(w * 0.66, h * 0.66, 0.04)
 	var scr := MeshInstance3D.new()
 	scr.mesh = scr_m
 	scr.material_override = scr_mat
 	scr.position = Vector3(-w * 0.08, h * 0.52, d * 0.5 + 0.01)
 	g.add_child(scr)
-	# Rabbit-ear antennas
-	var ant_mat := Look.cel_mat(0xb8c0cc, { "surface": "glossy" })
+	# Two little cream knobs on right side of front
+	var kn_m := CylinderMesh.new()
+	kn_m.top_radius = 0.042
+	kn_m.bottom_radius = 0.042
+	kn_m.height = 0.04
+	for ky in [h * 0.68, h * 0.48]:
+		var kn := Look.part(kn_m, Look.cel_mat(0xfaf4e4, { "surface": "glossy" }), { "line": false, "cast": false })
+		kn.rotation.x = PI * 0.5
+		kn.position = Vector3(w * 0.36, ky, d * 0.5 + 0.015)
+		g.add_child(kn)
+	# Silver rabbit-ear antennas
+	var ant_mat := Look.cel_mat(0xd5dce6, { "surface": "glossy" })
 	for s in [-1.0, 1.0]:
 		var ac := CylinderMesh.new()
-		ac.top_radius = 0.014
-		ac.bottom_radius = 0.014
-		ac.height = 0.52
+		ac.top_radius = 0.016
+		ac.bottom_radius = 0.016
+		ac.height = 0.56
 		var an := Look.part(ac, ant_mat, { "line": false, "cast": false })
-		an.position = Vector3(s * 0.16, h + 0.2, -d * 0.15)
+		an.position = Vector3(s * 0.16, h + 0.22, -d * 0.15)
 		an.rotation.z = -s * 0.42
 		g.add_child(an)
 	MeshBuilder.contact_shadow(g, w, d)
@@ -477,63 +509,182 @@ static func _make_garrafon(_rng: RandomNumberGenerator) -> Dictionary:
 	MeshBuilder.contact_shadow(g, r * 2.0, r * 2.0, true)
 	return { "g": g, "h": h + 0.04, "hit": { "r": 0.36 } }
 
-static func _make_baul(rng: RandomNumberGenerator) -> Dictionary:
+static func _make_baul(_rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
-	var w := 1.48
-	var d := 1.05
-	var h := 0.85
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.07, 2, 2), Look.cel_mat(0x4b8bc9)))
-	var lid := Look.part(MeshBuilder.soft_box(w + 0.06, 0.12, d + 0.06, 0.04, 2, 1), Look.cel_mat(0xf2b838))
-	lid.position.y = h - 0.06
+	var w := 1.45
+	var d := 0.90
+	var h := 0.72
+	var bmat := Look.cel_mat(0xffffff, { "map": SkinPainter.baul_tex() })
+	bmat.set_meta("base_color", Look.hex(0x3d8fb5))
+	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.06, 2, 2), bmat))
+	var lid := Look.part(MeshBuilder.soft_box(w + 0.06, 0.16, d + 0.06, 0.06, 2, 1), Look.cel_mat(0x2f6f9f))
+	lid.position.y = h - 0.02
 	g.add_child(lid)
+	var gold := Look.cel_mat(0xe8c66a, { "surface": "glossy" })
+	for sx in [-0.45, 0.45]:
+		var strap := Look.part(MeshBuilder.soft_box(0.08, h + 0.16, d + 0.08, 0.02, 1, 1), gold, { "line": false, "cast": false })
+		strap.position.x = sx
+		g.add_child(strap)
+	var latch := Look.part(MeshBuilder.soft_box(0.16, 0.20, 0.04, 0.02, 1, 1), gold, { "cast": false })
+	latch.position = Vector3(0.0, h - 0.22, d * 0.5 + 0.02)
+	g.add_child(latch)
+	# Red bouncy ball sitting beside the toy chest
+	var ball_m := SphereMesh.new()
+	ball_m.radius = 0.15
+	ball_m.height = 0.30
+	var bm := Look.part(ball_m, Look.cel_mat(0xd9483b, { "surface": "glossy" }), { "cast": false })
+	bm.position = Vector3(0.52, 0.15, 0.62)
+	g.add_child(bm)
 	MeshBuilder.contact_shadow(g, w, d)
-	return { "g": g, "h": h + 0.06, "hit": { "box": [w * 0.5, d * 0.5] } }
+	return { "g": g, "h": h + 0.14, "hit": { "box": [0.62, 0.38] } }
 
 static func _make_sillon(_rng: RandomNumberGenerator) -> Dictionary:
+	# Grandma's flowered armchair with wooden legs, puffy seat cushion, armrests, lace & TV remote!
 	var g := Node3D.new()
-	var w := 1.55
-	var d := 1.35
-	var h := 0.76
-	var col := 0x9c4a6b
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.14, 3, 2), Look.cel_mat(col, { "surface": "fabric" })))
-	var back := Look.part(MeshBuilder.soft_box(w, 0.55, 0.34, 0.12, 2, 1), Look.cel_mat(col, { "surface": "fabric" }))
-	back.position = Vector3(0.0, h - 0.08, -d * 0.38)
+	var cloth := Look.cel_mat(0xffffff, { "surface": "fabric", "map": SkinPainter.floral_tex() })
+	cloth.set_meta("base_color", Look.hex(0xe9a38f))
+	var wood := Look.cel_mat(0x7a4a2a)
+	var leg_m := CylinderMesh.new()
+	leg_m.top_radius = 0.055
+	leg_m.bottom_radius = 0.042
+	leg_m.height = 0.28
+	for pt in [Vector2(-0.62, 0.5), Vector2(0.62, 0.5), Vector2(-0.62, -0.62), Vector2(0.62, -0.62)]:
+		var lg := Look.part(leg_m, wood, { "cast": false })
+		lg.position = Vector3(pt.x, 0.14, pt.y)
+		g.add_child(lg)
+	var base := Look.part(MeshBuilder.soft_box(1.5, 0.40, 1.35, 0.14, 2, 2), cloth)
+	base.position = Vector3(0.0, 0.26, -0.06)
+	g.add_child(base)
+	var cushion := Look.part(MeshBuilder.soft_box(1.2, 0.22, 1.05, 0.10, 2, 2), cloth)
+	cushion.position = Vector3(0.0, 0.62, 0.06)
+	g.add_child(cushion)
+	var back := Look.part(MeshBuilder.soft_box(1.5, 0.90, 0.32, 0.14, 2, 1), cloth)
+	back.position = Vector3(0.0, 0.62, -0.60)
 	g.add_child(back)
-	MeshBuilder.contact_shadow(g, w, d)
-	return { "g": g, "h": h, "hit": { "box": [w * 0.48, d * 0.42] } }
+	for sx in [-0.66, 0.66]:
+		var arm := Look.part(MeshBuilder.soft_box(0.26, 0.50, 1.30, 0.12, 2, 1), cloth)
+		arm.position = Vector3(sx, 0.62, -0.04)
+		g.add_child(arm)
+	var lace := Look.part(MeshBuilder.soft_box(0.70, 0.025, 0.30, 0.01, 1, 1), Look.cel_mat(0xfffbf0, { "surface": "fabric" }), { "cast": false })
+	lace.position = Vector3(0.0, 1.50, -0.58)
+	lace.rotation.x = -0.3
+	g.add_child(lace)
+	var rem := Look.part(MeshBuilder.soft_box(0.09, 0.035, 0.28, 0.015, 1, 1), Look.cel_mat(0x3a3540, { "surface": "glossy" }), { "cast": false })
+	rem.position = Vector3(0.42, 0.83, 0.30)
+	rem.rotation = Vector3(-0.1, 0.3, 0.35)
+	g.add_child(rem)
+	MeshBuilder.contact_shadow(g, 1.5, 1.35)
+	return { "g": g, "h": 0.84, "hit": { "box": [0.52, 0.46] } }
 
 static func _make_papel(_rng: RandomNumberGenerator) -> Dictionary:
+	# 12-pack of toilet paper rolls in translucent blue wrap + pink SUAVECITO band!
 	var g := Node3D.new()
-	var r := 0.52
-	var h := 0.72
-	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.06, 24), Look.cel_mat(0xfaf8f5, { "surface": "fabric" })))
-	var core := Look.part(MeshBuilder.round_cyl(0.16, 0.02, 0.01, 16), Look.cel_mat(0xc2986b), { "line": false, "cast": false })
-	core.position.y = h
-	g.add_child(core)
-	MeshBuilder.contact_shadow(g, r * 2.0, r * 2.0, true)
-	return { "g": g, "h": h, "hit": { "r": r } }
+	var R := 0.22
+	var H := 0.48
+	var roll_m := Look.cel_mat(0xfdfcf8, { "surface": "fabric" })
+	var core_m := Look.cel_mat(0xc9a27a)
+	for L in range(2):
+		for i in range(3):
+			for j in range(2):
+				var x := (float(i) - 1.0) * R * 2.0
+				var z := (float(j) - 0.5) * R * 2.0
+				var y := float(L) * H
+				var rl := Look.part(MeshBuilder.round_cyl(R, H, 0.05, 16), roll_m, { "cast": false })
+				rl.position = Vector3(x, y, z)
+				g.add_child(rl)
+				if L == 1:
+					var cr := Look.part(MeshBuilder.round_cyl(0.065, 0.012, 0.004, 12), core_m, { "line": false, "cast": false })
+					cr.position = Vector3(x, y + H, z)
+					g.add_child(cr)
+	var wrap := Look.part(MeshBuilder.soft_box(R * 6.0 + 0.05, H * 2.0 + 0.03, R * 4.0 + 0.05, 0.09, 2, 1), Look.cel_mat(0xd9ecff, { "surface": "glossy", "transparent": true, "opacity": 0.30 }), { "cast": false })
+	g.add_child(wrap)
+	var band_m := PlaneMesh.new()
+	band_m.size = Vector2(1.10, 0.26)
+	var band := MeshInstance3D.new()
+	band.mesh = band_m
+	band.material_override = Look.flat_mat(0xffffff, { "map": SkinPainter.suavecito_tex() })
+	band.rotation.x = PI * 0.5
+	band.position = Vector3(0.0, 0.58, R * 2.0 + 0.04)
+	g.add_child(band)
+	MeshBuilder.contact_shadow(g, R * 6.0, R * 4.0)
+	return { "g": g, "h": H * 2.0 + 0.02, "hit": { "box": [0.60, 0.40] } }
 
 static func _make_galletas(_rng: RandomNumberGenerator) -> Dictionary:
+	# Royal-blue Danish cookie tin with painted cookie lid, gold band & sewing measuring tape peeking out!
 	var g := Node3D.new()
-	var r := 0.68
-	var h := 0.44
-	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.05, 28), Look.cel_mat(0x2858a8, { "surface": "enamel" })))
-	var rim := Look.part(MeshBuilder.round_cyl(r + 0.03, 0.1, 0.03, 28), Look.cel_mat(0x3469bd, { "surface": "enamel" }))
-	rim.position.y = h - 0.08
-	g.add_child(rim)
+	var r := 0.72
+	var h := 0.42
+	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.03, 32), Look.cel_mat(0x23427a, { "surface": "soft" })))
+	var lid := Look.part(MeshBuilder.round_cyl(r + 0.03, 0.09, 0.03, 32), Look.cel_mat(0x23427a, { "surface": "soft" }))
+	lid.position.y = h - 0.02
+	g.add_child(lid)
+	var top_d := CylinderMesh.new()
+	top_d.top_radius = r - 0.01
+	top_d.bottom_radius = r - 0.01
+	top_d.height = 0.01
+	var top_m := MeshInstance3D.new()
+	top_m.mesh = top_d
+	top_m.material_override = Look.flat_mat(0xffffff, { "map": SkinPainter.cookie_lid_tex() })
+	top_m.position.y = h + 0.072
+	g.add_child(top_m)
+	var band_t := TorusMesh.new()
+	band_t.inner_radius = r - 0.005
+	band_t.outer_radius = r + 0.015
+	var bm := Look.part(band_t, Look.cel_mat(0xe8c66a, { "surface": "glossy" }), { "line": false, "cast": false })
+	bm.position.y = 0.14
+	g.add_child(bm)
+	# Yellow sewing measuring tape hanging out from under lid
+	var tape_m := BoxMesh.new()
+	tape_m.size = Vector3(0.055, 0.34, 0.012)
+	var tp := Look.part(tape_m, Look.cel_mat(0xf2c14e), { "cast": false })
+	tp.position = Vector3(r * 0.78, h - 0.16, r * 0.64)
+	tp.rotation.y = 0.9
+	g.add_child(tp)
 	MeshBuilder.contact_shadow(g, r * 2.0, r * 2.0, true)
-	return { "g": g, "h": h + 0.02, "hit": { "r": r } }
+	return { "g": g, "h": h + 0.07, "hit": { "r": 0.62 } }
 
 static func _make_buro(_rng: RandomNumberGenerator) -> Dictionary:
+	# Honey-wood bedside table with sliding drawer, white doily & wobbling table lamp!
 	var g := Node3D.new()
-	var w := 1.18
-	var d := 1.05
-	var h := 1.02
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.06, 2, 2), Look.cel_mat(0x9c6c46)))
-	# Drawer that pops out on landing
-	var drw := Look.part(MeshBuilder.soft_box(w * 0.82, 0.28, 0.08, 0.02, 2, 1), Look.cel_mat(0x825736))
-	drw.position = Vector3(0.0, h * 0.6, d * 0.5)
+	var w := 0.98
+	var d := 0.88
+	var h := 0.90
+	var wood_m := Look.cel_mat(0xffffff, { "map": SkinPainter.wood_tex(0xd6a26e) })
+	wood_m.set_meta("base_color", Look.hex(0xd6a26e))
+	var leg_m := CylinderMesh.new()
+	leg_m.top_radius = 0.05
+	leg_m.bottom_radius = 0.045
+	leg_m.height = 0.16
+	for sx in [-0.38, 0.38]:
+		for sz in [-0.33, 0.33]:
+			var lg := Look.part(leg_m, Look.cel_mat(0x6d4122), { "cast": false })
+			lg.position = Vector3(sx, 0.08, sz)
+			g.add_child(lg)
+	var body := Look.part(MeshBuilder.soft_box(w, h - 0.14, d, 0.06, 2, 2), wood_m)
+	body.position.y = 0.14
+	g.add_child(body)
+	# Sliding drawer with gold knob
+	var drw := Node3D.new()
+	drw.position = Vector3(0.0, 0.52, d * 0.5)
 	g.add_child(drw)
+	drw.add_child(Look.part(MeshBuilder.soft_box(w - 0.16, 0.28, 0.06, 0.02, 2, 1), wood_m))
+	var knob_m := SphereMesh.new()
+	knob_m.radius = 0.045
+	knob_m.height = 0.09
+	var kn := Look.part(knob_m, Look.cel_mat(0xe8c66a, { "surface": "glossy" }), { "cast": false })
+	kn.position = Vector3(0.0, 0.14, 0.05)
+	drw.add_child(kn)
+	# Cute corner table lamp that wobbles on landing
+	var lamp := Node3D.new()
+	lamp.position = Vector3(-0.24, h, -0.20)
+	g.add_child(lamp)
+	lamp.add_child(Look.part(MeshBuilder.round_cyl(0.12, 0.06, 0.02, 16), Look.cel_mat(0x3e6e8e, { "surface": "glossy" }), { "cast": false }))
+	var neck := Look.part(MeshBuilder.round_cyl(0.024, 0.30, 0.01, 10), Look.cel_mat(0xe8c66a, { "surface": "glossy" }), { "cast": false })
+	neck.position.y = 0.04
+	lamp.add_child(neck)
+	var shade := Look.part(MeshBuilder.round_cyl(0.20, 0.20, 0.02, 20, 0.11), Look.cel_mat(0xfff1c9, { "surface": "fabric" }), { "cast": false })
+	shade.position.y = 0.28
+	lamp.add_child(shade)
 	MeshBuilder.contact_shadow(g, w, d)
 	var st := { "t": 9.0 }
 	var on_land := func() -> void: st["t"] = 0.0
@@ -543,27 +694,80 @@ static func _make_buro(_rng: RandomNumberGenerator) -> Dictionary:
 		var tv: float = st["t"]
 		var v := sin(tv / 0.2 * PI * 0.5) if tv < 0.2 else (1.0 if tv < 0.7 else maxf(0.0, 1.0 - (tv - 0.7) / 0.35))
 		drw.position.z = d * 0.5 + 0.24 * v
-	return { "g": g, "h": h, "hit": { "box": [w * 0.5, d * 0.5] }, "on_land": on_land, "tick": tick }
+		lamp.rotation.z = 0.16 * exp(-3.5 * tv) * sin(13.0 * tv)
+	return { "g": g, "h": h, "hit": { "box": [w * 0.48, d * 0.48] }, "on_land": on_land, "tick": tick }
 
 static func _make_cubeta(_rng: RandomNumberGenerator) -> Dictionary:
+	# Bright RED upturned bucket with ribs, silver wire handle & yellow-stick mop!
 	var g := Node3D.new()
-	var r := 0.58
-	var h := 0.88
-	g.add_child(Look.part(MeshBuilder.round_cyl(r * 1.12, h, 0.06, 24, r * 0.88), Look.cel_mat(0x3a94c9, { "surface": "glossy" })))
-	MeshBuilder.contact_shadow(g, r * 2.2, r * 2.2, true)
-	return { "g": g, "h": h, "hit": { "r": r * 0.9 } }
+	var r := 0.60
+	var h := 0.76
+	g.add_child(Look.part(MeshBuilder.round_cyl(r, h, 0.05, 28, r * 0.80), Look.cel_mat(0xd9483b, { "surface": "glossy" })))
+	for ry in [0.18, 0.48]:
+		var rt := TorusMesh.new()
+		rt.inner_radius = lerpf(r, r * 0.80, ry / h) - 0.01
+		rt.outer_radius = lerpf(r, r * 0.80, ry / h) + 0.018
+		var rm := Look.part(rt, Look.cel_mat(0xb8352b), { "line": false, "cast": false })
+		rm.position.y = ry
+		g.add_child(rm)
+	var hdl := TorusMesh.new()
+	hdl.inner_radius = 0.64
+	hdl.outer_radius = 0.68
+	var hm := Look.part(hdl, Look.cel_mat(0x9aa3ad, { "surface": "glossy" }), { "cast": false })
+	hm.position = Vector3(0.0, 0.08, 0.05)
+	hm.rotation.x = 0.18
+	g.add_child(hm)
+	MeshBuilder.contact_shadow(g, r * 2.1, r * 2.1, true)
+	return { "g": g, "h": h, "hit": { "r": 0.48 } }
 
 static func _make_pastel(_rng: RandomNumberGenerator) -> Dictionary:
+	# Three-tier pink/cream/pink birthday cake with white icing drips & 6 lit candles!
 	var g := Node3D.new()
-	var tiers := [[0.76, 0.36, 0xfff0dc], [0.56, 0.32, 0xf7b2c4], [0.38, 0.28, 0xfff5e4]]
+	g.add_child(Look.part(MeshBuilder.round_cyl(1.02, 0.06, 0.02, 32), Look.cel_mat(0xf4f1ea, { "surface": "enamel" })))
+	var wob := Node3D.new()
+	wob.position.y = 0.06
+	g.add_child(wob)
+	var tiers := [[0.92, 0.34, 0xf7b7c8], [0.70, 0.30, 0xfff4e2], [0.48, 0.28, 0xf7b7c8]]
 	var y := 0.0
+	var drip_m := SphereMesh.new()
+	drip_m.radius = 0.055
+	drip_m.height = 0.14
+	var drip_mat := Look.cel_mat(0xfffdf7, { "surface": "soft" })
 	for t in tiers:
-		var m := Look.part(MeshBuilder.round_cyl(t[0], t[1], 0.05, 24), Look.cel_mat(t[2], { "surface": "soft" }))
+		var rr: float = float(t[0])
+		var hh: float = float(t[1])
+		var m := Look.part(MeshBuilder.round_cyl(rr, hh, 0.05, 28), Look.cel_mat(int(t[2]), { "surface": "soft" }))
 		m.position.y = y
-		g.add_child(m)
-		y += float(t[1]) - 0.02
-	MeshBuilder.contact_shadow(g, 1.55, 1.55, true)
-	return { "g": g, "h": y, "hit": { "r": 0.56 } }
+		wob.add_child(m)
+		for i in range(10):
+			var a := float(i) * TAU / 10.0
+			var dr := Look.part(drip_m, drip_mat, { "line": false, "cast": false })
+			dr.position = Vector3(cos(a) * rr, y + hh - 0.05, sin(a) * rr)
+			wob.add_child(dr)
+		y += hh
+	var ccols := [0x58b968, 0x3d8fb5, 0xf2a516]
+	var fl_m := SphereMesh.new()
+	fl_m.radius = 0.032
+	fl_m.height = 0.085
+	var fl_mat := Look.cel_mat(0xffd76a)
+	for i in range(6):
+		var a := float(i) * TAU / 6.0 + 0.3
+		var cd := Look.part(MeshBuilder.round_cyl(0.028, 0.19, 0.008, 8), Look.cel_mat(ccols[i % 3]), { "cast": false })
+		cd.position = Vector3(cos(a) * 0.38, y, sin(a) * 0.38)
+		wob.add_child(cd)
+		var fl := Look.part(fl_m, fl_mat, { "line": false, "cast": false })
+		fl.position = Vector3(cos(a) * 0.38, y + 0.23, sin(a) * 0.38)
+		wob.add_child(fl)
+	MeshBuilder.contact_shadow(g, 2.0, 2.0, true)
+	var st := { "t": 9.0 }
+	var on_land := func() -> void: st["t"] = 0.0
+	var tick := func(dt: float) -> void:
+		if st["t"] > 2.2: return
+		st["t"] += dt
+		var tv: float = st["t"]
+		var s := 0.14 * exp(-tv * 3.2) * sin(tv * 10.0)
+		wob.scale = Vector3(1.0 + s * 0.5, maxf(0.75, 1.0 - s), 1.0 + s * 0.5)
+	return { "g": g, "h": y + 0.06, "hit": { "r": 0.48 }, "on_land": on_land, "tick": tick }
 
 static func _make_rascador(_rng: RandomNumberGenerator) -> Dictionary:
 	var g := Node3D.new()
@@ -607,23 +811,119 @@ static func _make_platos(_rng: RandomNumberGenerator) -> Dictionary:
 # ==============================================================================
 
 static func _make_almohada(_rng: RandomNumberGenerator) -> Dictionary:
+	# Exact 1:1 port of js/vivas.js almohada: pinched-corner puffy pink daisy floor cushion + white edge piping + dashed target ring!
 	var g := Node3D.new()
-	var w := 1.48
-	var d := 1.48
-	var h := 0.42
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.18, 4, 2), Look.cel_mat(0x7c9ad9, { "surface": "fabric" })))
-	MeshBuilder.contact_shadow(g, w, d)
-	return { "g": g, "h": h, "hit": { "box": [w * 0.5, d * 0.5] }, "magnet": 0.46, "soft": 0.24 }
+	var w := 1.85
+	var d := 1.52
+	var h := 0.58
+	var ex := w * 0.5
+	var ez := d * 0.5
+	var deform_fn := func(v: Vector3) -> Vector3:
+		var ux := clampf(v.x / ex, -1.0, 1.0)
+		var uz := clampf(v.z / ez, -1.0, 1.0)
+		var px := v.x * (1.0 - 0.10 * (1.0 - uz * uz))
+		var pz := v.z * (1.0 - 0.10 * (1.0 - ux * ux))
+		var f := sqrt(maxf(0.0, 1.0 - ux * ux)) * sqrt(maxf(0.0, 1.0 - uz * uz))
+		var vy := v.y - h * 0.5
+		var ny := h * 0.5 + vy * (0.20 + 0.80 * f)
+		return Vector3(px - v.x, ny - v.y, pz - v.z)
+	var cmat := Look.cel_mat(0xffffff, { "surface": "fabric", "map": SkinPainter.cushion_tex() })
+	cmat.set_meta("base_color", Look.hex(0xf3a0b4))
+	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.05, 6, 3, deform_fn), cmat))
+	# White piped middle seam wrapping all 4 pinched edges
+	var seam_pts := PackedVector3Array()
+	var N := 64
+	for i in range(N + 1):
+		var t := float(i % N) / float(N) * 4.0
+		var k := int(floorf(t)) % 4
+		var u := t - floorf(t)
+		var sx := 0.0
+		var sz := 0.0
+		if k == 0: sx = -ex + u * w; sz = ez
+		elif k == 1: sx = ex; sz = ez - u * d
+		elif k == 2: sx = ex - u * w; sz = -ez
+		else: sx = -ex; sz = -ez + u * d
+		var ux := clampf(sx / ex, -1.0, 1.0)
+		var uz := clampf(sz / ez, -1.0, 1.0)
+		seam_pts.append(Vector3(sx * (1.0 - 0.10 * (1.0 - uz * uz)), h * 0.5, sz * (1.0 - 0.10 * (1.0 - ux * ux))))
+	g.add_child(Look.part(MeshBuilder.tube(seam_pts, 0.030, 6), Look.cel_mat(0xfff8f0, { "surface": "fabric" }), { "cast": false }))
+	# 18 crisp white dashed target stitches on top around center
+	var dash_m := BoxMesh.new()
+	dash_m.size = Vector3(0.075, 0.012, 0.022)
+	var dash_mat := Look.flat_mat(0xffffff)
+	for i in range(18):
+		var a := float(i) * TAU / 18.0
+		var rx := cos(a) * 0.36
+		var rz := sin(a) * 0.36
+		var f := sqrt(maxf(0.0, 1.0 - (rx / ex) * (rx / ex))) * sqrt(maxf(0.0, 1.0 - (rz / ez) * (rz / ez)))
+		var ty := h * 0.5 + h * 0.5 * (0.20 + 0.80 * f) + 0.008
+		var dm := Look.part(dash_m, dash_mat, { "line": false, "cast": false })
+		dm.position = Vector3(rx, ty, rz)
+		dm.rotation.y = -a + PI * 0.5
+		g.add_child(dm)
+	# Pink glossy center button
+	var btn := Look.part(MeshBuilder.round_cyl(0.085, 0.045, 0.018, 20), Look.cel_mat(0xd8698f, { "surface": "glossy" }), { "cast": false })
+	btn.position.y = h - 0.035
+	g.add_child(btn)
+	MeshBuilder.contact_shadow(g, w, d, true)
+	return { "g": g, "h": h - 0.04, "hit": { "box": [ex, ez] }, "magnet": 0.46, "soft": 0.24 }
 
 static func _make_gelatina(_rng: RandomNumberGenerator) -> Dictionary:
+	# Mexican tricolor fluted gelatin: strawberry red bottom, vanilla cream middle, lime green top + whipped cream & cherries + blue-rimmed plate!
 	var g := Node3D.new()
 	var r := 0.72
-	var h := 0.62
-	var body := Look.part(MeshBuilder.round_cyl(r, h, 0.16, 28, r * 0.74), Look.cel_mat(0xf25278, { "surface": "glossy" }))
-	g.add_child(body)
-	var plate := Look.part(MeshBuilder.round_cyl(r * 1.2, 0.06, 0.02, 28), Look.cel_mat(0xfaf8f2, { "surface": "enamel" }))
+	var h := 0.64
+
+	# White ceramic plate with royal-blue painted outer rim
+	var plate := Look.part(MeshBuilder.round_cyl(r * 1.26, 0.055, 0.02, 32), Look.cel_mat(0xffffff, { "surface": "soft" }))
 	g.add_child(plate)
-	MeshBuilder.contact_shadow(g, r * 2.3, r * 2.3, true)
+	var rim_tor := TorusMesh.new()
+	rim_tor.inner_radius = r * 1.14
+	rim_tor.outer_radius = r * 1.22
+	rim_tor.rings = 32
+	rim_tor.ring_segments = 8
+	var rim_m := Look.part(rim_tor, Look.cel_mat(0x3a6fd9, { "surface": "soft" }), { "line": false, "cast": false })
+	rim_m.scale = Vector3(1.0, 0.28, 1.0)
+	rim_m.position.y = 0.056
+	g.add_child(rim_m)
+
+	# Wobbling 3-layer tricolor gelatin body
+	var body := Node3D.new()
+	body.position.y = 0.045
+	g.add_child(body)
+
+	var l_red := Look.part(MeshBuilder.round_cyl(r * 0.96, 0.22, 0.05, 28, r * 0.89), Look.cel_mat(0xea485a, { "surface": "soft" }))
+	body.add_child(l_red)
+	var l_cream := Look.part(MeshBuilder.round_cyl(r * 0.88, 0.19, 0.04, 28, r * 0.80), Look.cel_mat(0xf8e2a4, { "surface": "soft" }))
+	l_cream.position.y = 0.18
+	body.add_child(l_cream)
+	var l_green := Look.part(MeshBuilder.round_cyl(r * 0.80, 0.27, 0.09, 28, r * 0.66), Look.cel_mat(0x52b868, { "surface": "glossy" }))
+	l_green.position.y = 0.34
+	body.add_child(l_green)
+
+	# 8 whipped cream dollops + glossy red cherries around the top rim!
+	var cream_m := SphereMesh.new()
+	cream_m.radius = 0.082
+	cream_m.height = 0.095
+	var cherry_m := SphereMesh.new()
+	cherry_m.radius = 0.048
+	cherry_m.height = 0.092
+	var cream_mat := Look.cel_mat(0xffffff, { "surface": "soft" })
+	var cherry_mat := Look.cel_mat(0xd92638, { "surface": "glossy" })
+	for i in range(8):
+		var a := float(i) * TAU / 8.0
+		var rr := r * 0.50
+		var cx := cos(a) * rr
+		var cz := sin(a) * rr
+		var cr := Look.part(cream_m, cream_mat, { "line": false, "cast": false })
+		cr.position = Vector3(cx, 0.59, cz)
+		body.add_child(cr)
+		if i % 2 == 0:
+			var ch := Look.part(cherry_m, cherry_mat, { "cast": false })
+			ch.position = Vector3(cx, 0.65, cz)
+			body.add_child(ch)
+
+	MeshBuilder.contact_shadow(g, r * 2.4, r * 2.4, true)
 	var wob := { "t": 9.0 }
 	var start_fn := func() -> void:
 		wob["t"] = 0.0
@@ -641,34 +941,41 @@ static func _make_fragil(_rng: RandomNumberGenerator, _env: Dictionary) -> Dicti
 	var w := 1.45
 	var d := 1.3
 	var h := 0.92
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h - 0.04, d, 0.05, 3, 2), Look.cel_mat(0xd9a066)))
-	# Dark interior recess
+	var fmat := Look.cel_mat(0xffffff, { "surface": "cardboard", "map": SkinPainter.fragile_atlas() })
+	fmat.set_meta("base_color", Look.hex(0xe2ad72))
+	var closed_box := Look.part(MeshBuilder.soft_box(w, h, d, 0.05, 3, 2, Callable(), true), fmat)
+	g.add_child(closed_box)
+
+	# Interior & flaps stay hidden until opened so thumbnail & idle box look cleanly sealed!
+	var open_grp := Node3D.new()
+	open_grp.visible = false
+	g.add_child(open_grp)
 	var inner_m := BoxMesh.new()
 	inner_m.size = Vector3(w * 0.92, 0.04, d * 0.92)
 	var inner := Look.part(inner_m, Look.cel_mat(0x5a3820), { "line": false, "cast": false })
-	inner.position.y = h - 0.03
-	g.add_child(inner)
-	# Two hinged flaps + red fragile tape
+	inner.position.y = h - 0.015
+	open_grp.add_child(inner)
 	var flap_l := Node3D.new()
-	flap_l.position = Vector3(-w * 0.48, h - 0.02, 0.0)
-	g.add_child(flap_l)
-	var fl_m := Look.part(MeshBuilder.soft_box(w * 0.48, 0.04, d * 0.96, 0.01, 1, 1), Look.cel_mat(0xd9a066))
+	flap_l.position = Vector3(-w * 0.48, h, 0.0)
+	open_grp.add_child(flap_l)
+	var fl_m := Look.part(MeshBuilder.soft_box(w * 0.48, 0.035, d * 0.96, 0.01, 1, 1), Look.cel_mat(0xe2ad72))
 	fl_m.position.x = w * 0.24
 	flap_l.add_child(fl_m)
 	var flap_r := Node3D.new()
-	flap_r.position = Vector3(w * 0.48, h - 0.02, 0.0)
-	g.add_child(flap_r)
-	var fr_m := Look.part(MeshBuilder.soft_box(w * 0.48, 0.04, d * 0.96, 0.01, 1, 1), Look.cel_mat(0xd9a066))
+	flap_r.position = Vector3(w * 0.48, h, 0.0)
+	open_grp.add_child(flap_r)
+	var fr_m := Look.part(MeshBuilder.soft_box(w * 0.48, 0.035, d * 0.96, 0.01, 1, 1), Look.cel_mat(0xe2ad72))
 	fr_m.position.x = -w * 0.24
 	flap_r.add_child(fr_m)
+
 	var tape_m := BoxMesh.new()
-	tape_m.size = Vector3(0.24, 0.018, d * 0.98)
-	var tape_node := Look.part(tape_m, Look.cel_mat(0xd9483b), { "line": false, "cast": false })
-	tape_node.position = Vector3(0.0, h + 0.02, 0.0)
+	tape_m.size = Vector3(0.24, 0.016, d * 0.98)
+	var tape_node := Look.part(tape_m, Look.cel_mat(0xd94538), { "line": false, "cast": false })
+	tape_node.position = Vector3(0.0, h + 0.008, 0.0)
 	g.add_child(tape_node)
 	MeshBuilder.contact_shadow(g, w, d)
 
-	var p := { "g": g, "h": h + 0.02, "hit": { "box": [w * 0.5, d * 0.5] }, "opened": false, "sunk": false }
+	var p := { "g": g, "h": h + 0.01, "hit": { "box": [w * 0.5, d * 0.5] }, "opened": false, "sunk": false }
 	var st := { "active": false, "t": 0.0, "ripped": false }
 	p["start"] = func() -> void:
 		st["active"] = true
@@ -687,6 +994,7 @@ static func _make_fragil(_rng: RandomNumberGenerator, _env: Dictionary) -> Dicti
 		elif not p["opened"]:
 			p["opened"] = true
 			tape_node.visible = false
+			open_grp.visible = true
 			SoundSynth.play_sfx("open")
 		else:
 			var ou := minf(1.0, (tv - 1.35) / 0.22)
@@ -695,28 +1003,45 @@ static func _make_fragil(_rng: RandomNumberGenerator, _env: Dictionary) -> Dicti
 	return p
 
 static func _make_libro(_rng: RandomNumberGenerator) -> Dictionary:
+	# Giant open Mexican cookbook with chile & pozole recipe pages + green ribbon bookmark!
 	var g := Node3D.new()
-	var w := 1.65
-	var d := 1.25
-	var h := 0.36
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.04, 2, 1), Look.cel_mat(0x9e3a3a)))
-	var pages := Look.part(MeshBuilder.soft_box(w * 0.92, h * 0.72, d * 0.9, 0.02, 2, 1), Look.cel_mat(0xfcf5e3))
-	pages.position.y = 0.06
+	var w := 1.72
+	var d := 1.32
+	var h := 0.24
+	g.add_child(Look.part(MeshBuilder.soft_box(w, 0.06, d, 0.02, 2, 1), Look.cel_mat(0xb8323f, { "surface": "fabric" })))
+	var pages := Look.part(MeshBuilder.soft_box(w * 0.92, 0.17, d * 0.90, 0.02, 2, 1), Look.cel_mat(0xfbf3df, { "surface": "soft" }))
+	pages.position.y = 0.05
 	g.add_child(pages)
+	# Illustrated left & right recipe pages on top
+	for side_i in [0, 1]:
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(w * 0.42, d * 0.82)
+		var page_n := MeshInstance3D.new()
+		page_n.mesh = pm
+		page_n.material_override = Look.flat_mat(0xffffff, { "map": SkinPainter.recipe_page_tex(side_i == 0) })
+		page_n.position = Vector3((-w * 0.23) if side_i == 0 else (w * 0.23), h - 0.015, 0.0)
+		g.add_child(page_n)
+	# Green ribbon bookmark
+	var rib := Look.part(MeshBuilder.soft_box(0.07, 0.012, 0.56, 0.004, 1, 1), Look.cel_mat(0x58b968, { "surface": "fabric" }), { "cast": false })
+	rib.position = Vector3(0.02, h, d * 0.42)
+	rib.rotation.x = 0.35
+	g.add_child(rib)
 	# Hinged left cover that slams shut after countdown
 	var cover_hinge := Node3D.new()
 	cover_hinge.position = Vector3(0.0, h, 0.0)
 	g.add_child(cover_hinge)
-	var cov := Look.part(MeshBuilder.soft_box(w * 0.5, 0.05, d, 0.02, 1, 1), Look.cel_mat(0x9e3a3a))
+	var cov := Look.part(MeshBuilder.soft_box(w * 0.5, 0.04, d, 0.015, 1, 1), Look.cel_mat(0xb8323f, { "surface": "fabric" }))
 	cov.position.x = -w * 0.25
+	cov.visible = false
 	cover_hinge.add_child(cov)
 	MeshBuilder.contact_shadow(g, w, d)
 
-	var p := { "g": g, "h": h + 0.04, "hit": { "box": [w * 0.5, d * 0.5] }, "closed": false, "thrown": false }
+	var p := { "g": g, "h": h + 0.01, "hit": { "box": [w * 0.5, d * 0.5] }, "closed": false, "thrown": false }
 	var st := { "active": false, "t": 0.0 }
 	p["start"] = func() -> void:
 		st["active"] = true
 		st["t"] = 0.0
+		cov.visible = true
 	p["tick"] = func(dt: float) -> void:
 		if not st["active"]: return
 		st["t"] += dt
@@ -730,36 +1055,69 @@ static func _make_libro(_rng: RandomNumberGenerator) -> Dictionary:
 	return p
 
 static func _make_hielo(_rng: RandomNumberGenerator) -> Dictionary:
-	# Melting ice block with orange fish inside (synced with upstream 56c7743!)
+	# Translucent icy-blue block with bright orange fish clearly visible inside (matching PWA!)
 	var g := Node3D.new()
 	var w := 1.48
 	var d := 1.35
-	var h := 0.76
-	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.1, 3, 2), Look.cel_mat(0xa8e2f8, { "surface": "glossy" })))
-	# Little fish frozen near top
-	var fish := Look.part(MeshBuilder.soft_box(0.34, 0.12, 0.16, 0.05, 1, 1), Look.cel_mat(0xf28b38), { "line": false, "cast": false })
-	fish.position = Vector3(0.1, h * 0.55, 0.0)
+	var h := 0.72
+	# Orange fish frozen inside (rendered before transparent ice)
+	var fish := Node3D.new()
+	fish.position = Vector3(0.02, h * 0.48, 0.04)
+	fish.rotation.y = 0.35
 	g.add_child(fish)
+	var f_body := SphereMesh.new()
+	f_body.radius = 0.16
+	f_body.height = 0.24
+	var fbm := Look.part(f_body, Look.cel_mat(0xf58832, { "surface": "glossy" }), { "line": false, "cast": false })
+	fbm.scale = Vector3(1.5, 0.85, 0.65)
+	fish.add_child(fbm)
+	var f_tail := BoxMesh.new()
+	f_tail.size = Vector3(0.16, 0.18, 0.04)
+	var ftm := Look.part(f_tail, Look.cel_mat(0xf58832, { "surface": "glossy" }), { "line": false, "cast": false })
+	ftm.position = Vector3(-0.24, 0.0, 0.0)
+	fish.add_child(ftm)
+	# Translucent glossy icy-blue block
+	g.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.12, 3, 2), Look.cel_mat(0x82ccf4, { "surface": "glossy", "transparent": true, "opacity": 0.56 })))
 	MeshBuilder.contact_shadow(g, w, d)
 	var on_land := func() -> void: SoundSynth.play_ice()
 	return { "g": g, "h": h, "hit": { "box": [w * 0.5, d * 0.5] }, "slide": 0.85, "on_land": on_land }
 
 static func _make_charola(_rng: RandomNumberGenerator, env: Dictionary) -> Dictionary:
+	# Round wooden table with 4 legs, embroidered floral tablecloth, lazy susan & molcajete!
 	var g := Node3D.new()
-	var base := Look.part(MeshBuilder.round_cyl(0.65, 0.72, 0.06, 24), Look.cel_mat(0x8a5a3a))
-	g.add_child(base)
+	var wood := Look.cel_mat(0xb9773d)
+	var top := Look.part(MeshBuilder.round_cyl(1.08, 0.08, 0.03, 32), wood)
+	top.position.y = 0.72
+	g.add_child(top)
+	for k in range(4):
+		var a := float(k) * PI * 0.5 + PI * 0.25
+		var lg := Look.part(MeshBuilder.soft_box(0.10, 0.74, 0.10, 0.03, 1, 1), wood, { "cast": false })
+		lg.position = Vector3(sin(a) * 0.70, 0.0, cos(a) * 0.70)
+		g.add_child(lg)
+	var cloth_m := CylinderMesh.new()
+	cloth_m.top_radius = 1.04
+	cloth_m.bottom_radius = 1.04
+	cloth_m.height = 0.01
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = cloth_m
+	cloth.material_override = Look.flat_mat(0xffffff, { "map": SkinPainter.mantel_tex() })
+	cloth.position.y = 0.805
+	g.add_child(cloth)
 	var spin := Node3D.new()
-	spin.position.y = 0.72
+	spin.position.y = 0.81
 	g.add_child(spin)
-	var tray := Look.part(MeshBuilder.round_cyl(0.92, 0.12, 0.04, 32), Look.cel_mat(0xc98f54))
+	var tray := Look.part(MeshBuilder.round_cyl(0.88, 0.07, 0.025, 32), Look.cel_mat(0xe0ad72))
 	spin.add_child(tray)
-	# Clay jarrito on the edge so rotation is visually obvious
-	var jar := Look.part(MeshBuilder.round_cyl(0.1, 0.2, 0.03, 14), Look.cel_mat(0xc4643a, { "surface": "enamel" }), { "cast": false })
-	jar.position = Vector3(0.68, 0.12, 0.0)
+	# Molcajete + clay jarrito on the edge so rotation is unmistakably clear
+	var mol := Look.part(MeshBuilder.round_cyl(0.16, 0.15, 0.04, 16, 0.18), Look.cel_mat(0x5c5862), { "cast": false })
+	mol.position = Vector3(0.0, 0.07, 0.64)
+	spin.add_child(mol)
+	var jar := Look.part(MeshBuilder.round_cyl(0.09, 0.18, 0.03, 14), Look.cel_mat(0xc4643a, { "surface": "enamel" }), { "cast": false })
+	jar.position = Vector3(0.62, 0.07, -0.15)
 	spin.add_child(jar)
-	MeshBuilder.contact_shadow(g, 1.6, 1.6, true)
+	MeshBuilder.contact_shadow(g, 1.8, 1.8, true)
 
-	var p := { "g": g, "h": 0.84, "hit": { "r": 0.92 }, "aim": true, "hold": false }
+	var p := { "g": g, "h": 0.88, "hit": { "r": 0.90 }, "aim": true, "hold": false }
 	p["tick"] = func(dt: float) -> void:
 		if p["hold"]: return
 		var da := 1.5 * dt
@@ -768,20 +1126,34 @@ static func _make_charola(_rng: RandomNumberGenerator, env: Dictionary) -> Dicti
 	return p
 
 static func _make_silla_oficina(_rng: RandomNumberGenerator, env: Dictionary) -> Dictionary:
+	# 5-star rolling office chair with chrome gas lift & sky-blue quilted seat + backrest!
 	var g := Node3D.new()
-	var pole := Look.part(MeshBuilder.round_cyl(0.08, 0.62, 0.02, 14), Look.cel_mat(0x3a3e4a, { "surface": "glossy" }))
-	g.add_child(pole)
+	var metal := Look.cel_mat(0x2f2d38, { "surface": "glossy" })
+	var chrome := Look.cel_mat(0xc9cfd2, { "surface": "glossy" })
+	for k in range(5):
+		var arm := Node3D.new()
+		arm.rotation.y = float(k) * TAU / 5.0 + 0.3
+		g.add_child(arm)
+		var bar := Look.part(MeshBuilder.soft_box(0.09, 0.06, 0.56, 0.02, 1, 1), metal, { "cast": false })
+		bar.position = Vector3(0.0, 0.07, 0.28)
+		arm.add_child(bar)
+	var gas := Look.part(MeshBuilder.round_cyl(0.055, 0.54, 0.015, 14), chrome, { "cast": false })
+	gas.position.y = 0.08
+	g.add_child(gas)
 	var spin := Node3D.new()
 	spin.position.y = 0.62
 	g.add_child(spin)
-	var seat := Look.part(MeshBuilder.soft_box(1.12, 0.16, 1.08, 0.07, 2, 2), Look.cel_mat(0x3b6fa8, { "surface": "fabric" }))
+	var qmat := Look.cel_mat(0xffffff, { "surface": "fabric", "map": SkinPainter.quilt_blue_tex() })
+	qmat.set_meta("base_color", Look.hex(0x4b9ccc))
+	var seat := Look.part(MeshBuilder.soft_box(1.02, 0.20, 0.96, 0.08, 3, 2), qmat)
 	spin.add_child(seat)
-	var back := Look.part(MeshBuilder.soft_box(1.02, 0.56, 0.14, 0.06, 2, 1), Look.cel_mat(0x3b6fa8, { "surface": "fabric" }))
-	back.position = Vector3(0.0, 0.12, -0.48)
+	var back := Look.part(MeshBuilder.soft_box(0.92, 0.58, 0.15, 0.07, 2, 1), qmat)
+	back.position = Vector3(0.0, 0.24, -0.52)
+	back.rotation.x = -0.08
 	spin.add_child(back)
-	MeshBuilder.contact_shadow(g, 1.2, 1.2, true)
+	MeshBuilder.contact_shadow(g, 1.3, 1.3, true)
 
-	var p := { "g": g, "h": 0.78, "hit": { "r": 0.62 }, "aim": true, "hold": false }
+	var p := { "g": g, "h": 0.82, "hit": { "r": 0.56 }, "aim": true, "hold": false }
 	var st := { "w": 0.0 }
 	p["start"] = func() -> void:
 		st["w"] = 2.6
@@ -796,24 +1168,40 @@ static func _make_silla_oficina(_rng: RandomNumberGenerator, env: Dictionary) ->
 	return p
 
 static func _make_globo(_rng: RandomNumberGenerator, _env: Dictionary) -> Dictionary:
+	# Wooden crate with 4 colorful glossy balloons tied to corners with taut white strings!
 	var g := Node3D.new()
-	var w := 1.22
-	var d := 1.15
-	var h := 0.72
+	var w := 1.24
+	var d := 1.24
+	var h := 0.56
 	var crate := Node3D.new()
 	g.add_child(crate)
-	crate.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.06, 2, 1), Look.cel_mat(0xd9a066)))
-	var balloons: Array[MeshInstance3D] = []
-	var bcols := [0xe8496a, 0x4fa3d9, 0xf2c14e]
-	for i in range(3):
+	var wood_m := Look.cel_mat(0xffffff, { "map": SkinPainter.wood_tex(0xffd9a6) })
+	wood_m.set_meta("base_color", Look.hex(0xffd9a6))
+	crate.add_child(Look.part(MeshBuilder.soft_box(w, h, d, 0.04, 2, 1), wood_m))
+	var balloons: Array[Node3D] = []
+	var bcols := [0xe8445a, 0xf2c14e, 0x3d8fb5, 0x58b968]
+	var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+	var str_m := CylinderMesh.new()
+	str_m.top_radius = 0.012
+	str_m.bottom_radius = 0.012
+	str_m.height = 1.25
+	var str_mat := Look.cel_mat(0xfdf6ea)
+	for i in range(4):
+		var c: Vector2 = corners[i]
+		var grp := Node3D.new()
+		crate.add_child(grp)
 		var sp := SphereMesh.new()
-		sp.radius = 0.24
-		sp.height = 0.56
+		sp.radius = 0.30
+		sp.height = 0.70
 		var bm := Look.part(sp, Look.cel_mat(bcols[i], { "surface": "glossy" }), { "cast": false })
-		var ang := float(i) * TAU / 3.0
-		bm.position = Vector3(cos(ang) * 0.24, h + 0.95, sin(ang) * 0.24)
-		crate.add_child(bm)
-		balloons.append(bm)
+		var top_p := Vector3(c.x * 0.76, h + 1.55 + float(i % 2) * 0.16, c.y * 0.76)
+		bm.position = top_p
+		grp.add_child(bm)
+		var sm := Look.part(str_m, str_mat, { "line": false, "cast": false })
+		sm.position = Vector3(c.x * 0.62, h + 0.62, c.y * 0.62)
+		sm.rotation = Vector3(c.y * 0.16, 0.0, -c.x * 0.16)
+		grp.add_child(sm)
+		balloons.append(grp)
 	MeshBuilder.contact_shadow(g, w, d)
 
 	var p := { "g": g, "h": h, "hit": { "box": [w * 0.5, d * 0.5] }, "state": "idle", "lift": 0.0 }
