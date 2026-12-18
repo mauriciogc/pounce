@@ -120,7 +120,9 @@ function inkPic(spec) {
   now = false; return `<img id="${id}" alt=""${src ? ` src="${src}"` : ''}>`;
 }
 // The chip on a near locked card: sparkle + record, rings + centres, or the piece.
-const wayTag = by => isPiece(by) ? `<i class="ctg way piece" title="${G.nameOf(by.piece)}">${mini(by.piece, false)}</i>` : `<i class="ctg way${isX(by) ? ' xp' : ''}"${isX(by) ? ' title="Récord Experto"' : ''}>${by.best !== undefined || isX(by) ? SPARK : RINGS}${fmt(amount(by))}</i>`;
+const SHORT = { globo: 'Globos', hielo: 'Hielo', almohada: 'Cojín' };
+const shortName = k => SHORT[k] || G.nameOf(k).split(' ')[0];
+const wayTag = by => isPiece(by) ? `<i class="ctg way" title="Cae en el centro de: ${G.nameOf(by.piece)}">${RINGS}${shortName(by.piece)}</i>` : `<i class="ctg way${isX(by) ? ' xp' : ''}"${isX(by) ? ' title="Récord Experto"' : ''}>${by.best !== undefined || isX(by) ? SPARK : RINGS}${fmt(amount(by))}</i>`;
 // A far one: a dashed place with its mark and what it needs; a piece one shows that piece in ink.
 // In Tu gato (spec given) the drawing is the prize itself, the cat in that colour or wearing that thing, never the
 // piece that gives it (18 dic 2026, Mau: «sale en la sección de cosas del gato, por eso está mal»).
@@ -130,7 +132,7 @@ const farSlot = (by, spec) => isPiece(by)
   : `<div class="scard slot way" role="img" aria-label="Se gana con ${fmt(amount(by))} ${by.best !== undefined ? 'de récord' : 'centros'}"><span class="pic big">${by.best !== undefined ? SPARK : RINGS}${fmt(amount(by))}</span><b>${by.best !== undefined ? 'de récord' : 'centros'}</b></div>`;
 // What a locked one needs, in the detail and on Tu gato's sticker: the line, and a bar unless it's a piece.
 const needs = by => `<p class="sstat${isPiece(by) ? ' way' : ''}${isX(by) ? ' xp' : ''}">${isPiece(by) ? mini(by.piece, false) : ''}${howLine(by, G.P, G.nameOf)}</p>${isPiece(by) ? '' : (({ have, need }) => bar(have, need))(along(by, G.P))}`;
-const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS}, cayendo en el centro de una pieza o, en rojo, con tu récord Experto`;
+const LEGEND = `con tu récord ${SPARK}, con centros ${RINGS}, cayendo en el centro de una pieza (${RINGS} y su nombre) o, en rojo, con tu récord Experto`;
 const poseEntries = () => Object.entries(POSES).map(([k, p]) => ['pose:' + k, p.by]);
 const poseNear = id => { const p = POSES[id]; return has('pose:' + id, p.by) || nearBy(p.by, firsts(poseEntries()).has('pose:' + id)); };
 // Only what can be opened: pieces you have seen, poses won or near.
