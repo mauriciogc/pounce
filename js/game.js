@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { look, CEL, free } from './look.js';
 import { Cat, REST, idlePose, settlePose } from './cat.js';
 import { PROPS, HOME_TIERS, NAMES, seeded, reach, noTinyShadows, onPropSound } from './props.js';
-import { LIVE, LIVE_NAMES, LIVE_TIERS, liveAt } from './vivas.js';
+import { LIVE, LIVE_NAMES, LIVE_TIERS, SPIN } from './vivas.js';
 import { ALIGN, onSound } from './nuevas.js';
 import { unlock, sfx, chargeStart, chargeStop, setMuted, isMuted } from './sound.js';
 import { POSES, wonPoses, waitPoses } from './cover.js';
@@ -227,7 +227,7 @@ function addKind(first) {
   // have never seen still wait their turn, one every INTRO_EVERY pieces.
   // Experto: every plain piece (and the water jug) from the start, the living ones all at once from piece 10.
   const have = XP ? [...INTRO.filter(k => !LIVE[k] || n >= XP.liveFrom), 'garrafon']
-    : [...new Set([...INTRO.slice(0, step + 1), ...(!lab && n >= 2 ? INTRO.filter(k => seenBefore.has(k)) : [])])];
+    : [...new Set([...INTRO.slice(0, step + 1), ...(!lab && n >= 2 ? INTRO.filter(k => seenBefore.has(k) && !SPIN.has(k)) : [])])];
   const fresh = !XP && n > 0 && n % INTRO_EVERY === 0 && step < INTRO.length ? INTRO[step] : null;
   const pool = have.filter(k => !LIVE[k]);
   const live = lab?.piece ? [lab.piece] : have.filter(k => LIVE[k]);
@@ -764,8 +764,8 @@ function liveStep(dt, T) {
   if (bounce && RIDE.has(state)) {
     bounce.t -= dt;
     if (bounce.t <= 0) {
-      // The jelly throws the cat to the next piece; landing off its centre throws it off course as much.
-      const nx = plats[cur + 1].g.position, end = new THREE.Vector3(nx.x, 0, nx.z).addScaledVector(bounce.off, 1.2), dir = end.clone().sub(P).setY(0).normalize();
+      // The jelly always throws the cat onto the very centre of the next piece (Mau, 21 dic 2026).
+      const nx = ctr(plats[cur + 1]), end = new THREE.Vector3(nx.x, 0, nx.z), dir = end.clone().sub(P).setY(0).normalize();
       bounce = null; chargeStop(); cat.setMood('happy', 1.2); sfx.jump(.8);
       launchTo(end, dir, { T: .85, peak: 1.7 }); return;
     }
@@ -1195,3 +1195,13 @@ function warm() {
   };
   setTimeout(next, 400);
 }
+
+// Android's back button must not leave the game (Mau, 21 dic 2026): keep one extra history entry and, when back
+// is pressed, put it back. Back closes the Álbum or Tu gato (or its detail) if one is open; otherwise nothing.
+// Chrome skips entries the player never touched, so the trap only holds once they tap, which is right away.
+history.pushState({ pounce: 1 }, '');
+addEventListener('popstate', () => {
+  history.pushState({ pounce: 1 }, '');
+  const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden);
+  if (s) s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+});

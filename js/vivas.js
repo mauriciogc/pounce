@@ -574,3 +574,10 @@ HOME_TIERS.push({ at: 150, add: Object.keys(NEW_PLAIN) });
 // The pressure cooker is «presion» in the game: «olla» is already the clay pot.
 for (const k in NEW_LIVE) { LIVE[k] = () => NUEVAS[k === 'presion' ? 'olla' : k](); LIVE_NAMES[k] = NEW_LIVE[k]; }
 Object.keys(NEW_LIVE).forEach((k, i) => LIVE_TIERS.push({ at: 110 + i * 10, add: [k] }));
+// The ones that spin (chair, tray, robot vacuum) come out last (Mau, 21 dic 2026: «todos los objetos que giran ponlos
+// como últimos en salir»), even for a player who has already seen them (see SPIN in game.js).
+export const SPIN = new Set(['charola', 'silla', 'aspiradora']);
+{
+  const order = [...LIVE_TIERS.filter(t => !t.add.some(k => SPIN.has(k))), ...LIVE_TIERS.filter(t => t.add.some(k => SPIN.has(k)))];
+  LIVE_TIERS.length = 0; order.forEach((t, i) => LIVE_TIERS.push({ at: 30 + i * 10, add: t.add }));
+}
