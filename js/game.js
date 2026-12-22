@@ -771,11 +771,11 @@ function liveStep(dt, T) {
     }
   }
   if (!RIDE.has(state)) return;
-  // Toaster and jack-in-the-box: when they pop, the cat is thrown to the next piece (off course as much as it
-  // stood off the middle), the toast far, the spring high.
+  // Toaster and jack-in-the-box: when they pop, the cat is thrown onto the centre of the next piece (Mau, 21 dic
+  // 2026: «que avienten derecho»), the toast far, the spring high.
   if (pc.fired && !pc.launched && (pc.kind === 'tostador' || pc.kind === 'sorpresa')) {
     pc.launched = true; chargeStop(); slide = glide = bounce = null;
-    const nx = ctr(plats[cur + 1]), off = P.clone().sub(ctr(pc)).setY(0), end = new THREE.Vector3(nx.x, 0, nx.z).addScaledVector(off, 1), dir = end.clone().sub(P).setY(0).normalize();
+    const nx = ctr(plats[cur + 1]), end = new THREE.Vector3(nx.x, 0, nx.z), dir = end.clone().sub(P).setY(0).normalize();
     cat.setMood('wow', 1.4); sfx.jump(1);
     launchTo(end, dir, pc.kind === 'sorpresa' ? { T: 1.15, peak: 3.4 } : { T: .95, peak: 2.2 }); return;
   }
