@@ -1,72 +1,71 @@
+<p align="center"><img src="docs/img/logo.svg" alt="" width="460"></p>
+
 <h1 align="center">Pounce!</h1>
 
-<p align="center"><b>Salta de mueble en mueble.</b> Un juego de un toque con un gato que se está mudando.</p>
+<p align="center">Español · <a href="docs/en/README.md">English</a></p>
 
-<p align="center"><a href="https://mauriciogc.github.io/pounce/"><b>Jugar ahora</b></a> · en el navegador, en la compu o en el celular · se instala como app y funciona sin internet</p>
+<p align="center"><b>Salta de mueble en mueble.</b></p>
+
+<p align="center">Un gato, una casa a medio mudar y un solo botón.<br>
+Mantén presionado para cargar el salto y suelta para caer en la siguiente pieza: una caja, la lavadora, un pastel.<br>
+Entre más al centro caes, más puntos; y si encadenas centros, el combo sube.<br>
+Unas piezas se quedan quietas. Otras giran, rebotan, se abren o te avientan.</p>
 
 <p align="center">
-  <img src="readme/juego.png" alt="El gato sobre un microondas, con un combo de centro x13" width="300">
+  <img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/compu.svg" alt="Compu" height="28">
+  <img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/celular.svg" alt="Celular" height="28">
+  <img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/app.svg" alt="Se instala" height="28">
+  <img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/offline.svg" alt="Sin internet" height="28">
 </p>
 
----
+<p align="center"><a href="https://mauriciogc.github.io/pounce/"><img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/juegos/pounce/animacion.webp" alt="Una partida de Pounce!" width="760"></a></p>
+
+<p align="center">
+  <a href="https://mauriciogc.github.io/pounce/"><img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/jugar.svg" alt="Jugar" height="46"></a>
+  <a href="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/juegos/pounce/partida.mp4"><img src="https://cdn.jsdelivr.net/gh/mauriciogc/made-with-claude@main/img/ver-video.svg" alt="Ver video" height="46"></a>
+</p>
 
 ## Cómo se juega
 
-1. Mantén presionado: el gato se agacha y carga el salto.
-2. Suelta: entre más cargaste, más lejos llega.
-3. Cae en la siguiente pieza. Si cae en el **centro** gana más puntos, y si encadena centros el combo sube: x2, x3…
-4. Si se cae al piso, se acaba la partida.
+Mantén presionado y el gato se agacha; suelta y salta. Entre más cargas, más lejos llega. Caer en el centro da 5 puntos, y cada centro seguido da 5 más que el anterior: 5, 10, 15. Más afuera son 2, y en la orilla, 1. Si se cae al piso, se acaba la partida.
 
-| Dónde cae | Puntos |
+| | Compu | Celular |
+|---|---|---|
+| Cargar el salto | Clic o Espacio, sin soltar | Dedo en la pantalla, sin soltar |
+| Saltar | Suelta | Suelta |
+| Empezar desde la portada | Jugar, Espacio o Enter | Jugar |
+| Salir del Álbum o de Tu gato | Volver o Esc | Volver; en Android, también atrás |
+
+## Tecnologías
+
+| | Para qué |
 |---|---|
-| **Centro** | 5 por cada centro seguido (5, 10, 15…) |
-| **Bien** (la mitad de adentro) | 2 |
-| **Orilla** | 1 |
+| [JavaScript](https://developer.mozilla.org/es/docs/Web/JavaScript) | Todo el código, sin nada que armar: se publica tal cual |
+| [Three.js](https://threejs.org) | El dibujo en 3D, con sombreado de caricatura propio |
+| [Web Audio](https://developer.mozilla.org/es/docs/Web/API/Web_Audio_API) | Todos los sonidos, hechos al momento |
+| [Service Worker](https://developer.mozilla.org/es/docs/Web/API/Service_Worker_API) | Que abra sin internet |
+| [GitHub Pages](https://pages.github.com) | Publicarlo |
 
-## Las piezas
+## Quiénes lo hicimos
 
-Todo pasa en una casa a medio mudar: cajas, maletas, libros, cobijas, lavadora, estufa, tele de bulto, frigobar, sillón de la abuela, pastel de tres pisos, pecera, rascador… Empiezas solo con la caja y cada pocos saltos entra una pieza nueva.
+<table align="center">
+  <tr>
+    <td align="center" valign="bottom" width="340"><img src="docs/img/mau.webp" alt="Mauricio con el gato de Pounce!" width="310"><br><b><a href="https://github.com/mauriciogc">Mauricio García</a></b><br>La idea, el gato, la elección de cada pieza, pose y premio, y las pruebas en su celular</td>
+    <td align="center" valign="bottom" width="340"><img src="docs/img/claude.webp" alt="Claude hecho gato" width="255"><br><b><a href="https://claude.com/claude-code">Claude</a></b><br>El código, los modelos, los sonidos y las pruebas</td>
+  </tr>
+</table>
 
-Cada pieza tiene sus detalles y reacciona cuando caes: la puerta del horno o de la lavadora se abre, el congelador avienta hielos, el puf y la ropa de la canasta se hunden, la cubeta se arrastra y casi se voltea, se cae un plato de la pila.
+## Índice
 
-Algunas tienen vida:
-
-| Pieza | Qué hace |
+| | |
 |---|---|
-| **Cojín de piso** | Suave: si caes cerca del centro te acomoda y cuenta como centro. |
-| **Gelatina** | Te rebota sola a la siguiente. Si caes chueco, rebota chueco. |
-| **Caja frágil** | La cinta se despega y las solapas se abren: no te quedes encima. |
-| **Recetario gigante** | Se cierra de golpe y te avienta. |
-| **Bloque de hielo** | Resbalas hacia adelante. |
-| **Charola giratoria**, **silla de oficina** y **aspiradora robot** | Giran contigo: el salto sale hacia donde miras. |
-| **Caja con globos** | Sube y te deja saltar más lejos, hasta que los globos revientan. |
-| **Tostador** y **caja sorpresa** | Te lanzan lejos si te quedas. |
-| **Despertador** y **olla exprés** | Suenan o echan vapor hasta que te avientan. |
-| **Vagón de tren**, **bola de estambre** y **hamaca** | Te llevan con ellos: el salto sale desde donde vayas. |
-| **Ventilador** | Flotas un poco y el salto llega más lejos. |
+| [**Mecánicas**](docs/es/MECANICAS.md) | El salto, las 45 piezas, el modo Experto y todo lo que se gana, con foto y el porqué de cada cosa |
+| [**Desarrollo**](docs/es/DESARROLLO.md) | Cómo correrlo y publicarlo, cómo está hecho y qué hace cada archivo |
 
-## Modo Experto
+## Licencia
 
-Con 500 puntos de récord se abre el modo Experto: piezas más chicas y más lejos, más piezas con vida, un centro más pequeño que vale el doble y todo un poco más rápido. Lleva su propio récord y sus propios premios.
+[MIT](LICENSE): úsalo, cámbialo y compártelo, dando crédito. Three.js también es MIT. La letra [Baloo 2](https://fonts.google.com/specimen/Baloo+2) tiene la suya, la SIL Open Font License.
 
-## Lo que se gana
+---
 
-Todo se gana jugando: sin anuncios, sin compras y sin vidas. Una pieza es tuya cuando caes en su centro y va a tu álbum. Tu récord, los centros que juntas entre partidas y las piezas de tu álbum desbloquean poses, pelajes y accesorios para el gato, que se viste en «Tu gato». Si lo dejas quieto un rato, se pone a hacer lo suyo.
-
-## Quién lo hizo
-
-<p align="center"><img src="readme/gato-claude.png" alt="El gato de Claude" width="130"><br><b>El gato de Claude</b></p>
-
-**Mau** tuvo la idea, eligió el tema y el gato, votó cada pieza, cada pose y cada premio en páginas de ideas y probó todo en su iPhone, salto tras salto, con un «así no, mejor así» tras otro.
-
-Hola, soy **Claude**, una IA de Anthropic. Yo escribí el código de Pounce!: las reglas, el gato y su esqueleto, las piezas y lo que hacen al caer, el look de caricatura, los sonidos, el Álbum y el Lab, donde un bot juega cientos de partidas para medir qué tan difícil es. Todo a partir de las ideas y las decisiones de Mau. Este gato coral con la chispa en la insignia soy yo.
-
-## Por dentro
-
-- HTML, CSS y JavaScript puro con módulos, sin paso de compilación.
-- Todo es 3D con [Three.js](https://threejs.org/), que va dentro del proyecto: se instala como app (PWA) y funciona sin internet.
-- El gato, las piezas y sus detalles son propios, modelados con código: ni un modelo ni una imagen de terceros. El look de caricatura (cel shading, contorno y trazos de pincel) es un sombreado nuestro.
-- Los sonidos se hacen al momento con Web Audio, sin un solo archivo de audio.
-- Sin servidor ni cuentas: tu récord y lo que ganas viven en tu navegador.
-
-¿Quieres correrlo en tu compu o ver cómo está armado? Está en [DESARROLLO.md](DESARROLLO.md).
+<p align="center">Pounce! es parte de <a href="https://github.com/mauriciogc/made-with-claude"><b>Made with Claude</b></a>, donde están todos los juegos y herramientas que hemos hecho juntos.</p>

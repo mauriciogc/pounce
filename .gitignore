@@ -6,9 +6,10 @@ tools/
 package.json
 package-lock.json
 *.md
-# The repo's front page (and its pictures in readme/) does go up.
+# The repo's front page does go up.
 !README.md
-# And its developer notes.
-!DESARROLLO.md
+# And the public documents, in two languages.
+!docs/es/*.md
+!docs/en/*.md
 .impeccable/
 .claude/
