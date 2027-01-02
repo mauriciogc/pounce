@@ -13,3 +13,11 @@ package-lock.json
 !docs/en/*.md
 .impeccable/
 .claude/
+
+# Native Godot 4 mobile port
+mobile/.godot/
+mobile/build/
+mobile/*.apk
+mobile/*.aab
+mobile/*.idsig
+!mobile/SYNC_LOG.md
